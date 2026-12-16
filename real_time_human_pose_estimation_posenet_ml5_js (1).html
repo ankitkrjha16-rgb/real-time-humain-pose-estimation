@@ -1,0 +1,3420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Real-Time Human Pose Estimation — PoseNet &amp; ml5.js</title>
+  <style>
+    /* =====================================================================
+       1. DESIGN TOKENS & RESET (100% SELF-CONTAINED — ZERO EXTERNAL CDNs)
+       ===================================================================== */
+    :root {
+      --bg-obsidian: #060a14;
+      --bg-card: #0e1526;
+      --bg-card-alt: #111a2e;
+      --bg-input: #090e1a;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.30);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --cyan: #22d3ee;
+      --cyan-bg: rgba(34, 211, 238, 0.14);
+      --indigo: #818cf8;
+      --indigo-bg: rgba(129, 140, 248, 0.14);
+      --emerald: #10b981;
+      --emerald-bg: rgba(16, 185, 129, 0.14);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --rose: #f43f5e;
+      --rose-bg: rgba(244, 63, 94, 0.14);
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-xl: 20px;
+      --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg-obsidian);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      background:
+        radial-gradient(circle at 12% 8%, rgba(34, 211, 238, 0.08), transparent 36%),
+        radial-gradient(circle at 88% 12%, rgba(129, 140, 248, 0.08), transparent 38%),
+        var(--bg-obsidian);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    button, select, input { font-family: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: none; }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: var(--bg-obsidian); }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: #334155; }
+
+    .container {
+      width: 100%;
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    .mono { font-family: var(--font-mono); }
+    .hidden { display: none !important; }
+
+    /* =====================================================================
+       2. STICKY GLASSMORPHIC NAVBAR
+       ===================================================================== */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(6, 10, 20, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      height: 64px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1rem;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--cyan), var(--indigo));
+      display: grid;
+      place-items: center;
+      color: var(--bg-obsidian);
+      font-weight: 900;
+      font-size: 0.9rem;
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.35);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .nav-links::-webkit-scrollbar { display: none; }
+
+    .nav-links a {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      padding: 6px 11px;
+      border-radius: var(--radius-sm);
+      transition: color 0.18s, background 0.18s;
+      white-space: nowrap;
+    }
+
+    .nav-links a:hover {
+      color: var(--text-main);
+      background: rgba(148, 163, 184, 0.10);
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--emerald-bg);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #6ee7b7;
+      font-size: 0.74rem;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      white-space: nowrap;
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 10px var(--emerald);
+      animation: pulse 1.8s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    /* =====================================================================
+       3. HERO & STAT CARDS
+       ===================================================================== */
+    .hero {
+      padding: 44px 0 32px;
+    }
+
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--cyan-bg);
+      border: 1px solid rgba(34, 211, 238, 0.3);
+      color: var(--cyan);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 14px;
+    }
+
+    .hero h1 {
+      font-size: clamp(1.85rem, 3.6vw, 3rem);
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      background: linear-gradient(120deg, #ffffff 30%, var(--cyan) 75%, var(--indigo) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      max-width: 920px;
+    }
+
+    .hero-sub {
+      margin-top: 14px;
+      color: var(--text-muted);
+      font-size: 1rem;
+      max-width: 820px;
+    }
+
+    .hero-sub code {
+      color: var(--cyan);
+      background: rgba(34, 211, 238, 0.1);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 28px;
+    }
+
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-card);
+      transition: transform 0.2s, border-color 0.2s;
+    }
+
+    .stat-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(34, 211, 238, 0.4);
+    }
+
+    .stat-val {
+      font-family: var(--font-mono);
+      font-size: 1.65rem;
+      font-weight: 800;
+      color: #fff;
+      line-height: 1.1;
+    }
+
+    .stat-val.cyan { color: var(--cyan); }
+    .stat-val.emerald { color: var(--emerald); }
+    .stat-val.indigo { color: var(--indigo); }
+    .stat-val.amber { color: var(--amber); }
+
+    .stat-label {
+      margin-top: 6px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    /* =====================================================================
+       4. SHARED SECTION HEADERS & CARDS
+       ===================================================================== */
+    section {
+      padding: 40px 0;
+      scroll-margin-top: 76px;
+    }
+
+    .sec-head {
+      margin-bottom: 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .sec-tag {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--cyan);
+      display: block;
+      margin-bottom: 6px;
+    }
+
+    .sec-title {
+      font-size: clamp(1.35rem, 2.2vw, 1.85rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #fff;
+    }
+
+    .sec-desc {
+      color: var(--text-muted);
+      font-size: 0.92rem;
+      margin-top: 4px;
+      max-width: 760px;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      box-shadow: var(--shadow-card);
+    }
+
+    .card-pad { padding: 20px; }
+
+    /* =====================================================================
+       5. BUTTONS, PILLS, SEGMENTED CONTROLS & INPUTS
+       ===================================================================== */
+    .seg-group {
+      display: inline-flex;
+      padding: 4px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    .seg-btn {
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      transition: all 0.18s;
+      white-space: nowrap;
+    }
+
+    .seg-btn:hover { color: #fff; }
+    .seg-btn.active-cyan { background: var(--cyan); color: var(--bg-obsidian); }
+    .seg-btn.active-emerald { background: var(--emerald); color: var(--bg-obsidian); }
+    .seg-btn.active-rose { background: var(--rose); color: #fff; }
+    .seg-btn.active-indigo { background: var(--indigo); color: var(--bg-obsidian); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 0.8rem;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: var(--bg-card-alt);
+      color: var(--text-main);
+      transition: all 0.18s;
+    }
+
+    .btn:hover { border-color: var(--cyan); color: var(--cyan); }
+    .btn-primary {
+      background: var(--cyan);
+      color: var(--bg-obsidian);
+      border-color: var(--cyan);
+    }
+    .btn-primary:hover { background: #67e8f9; color: var(--bg-obsidian); }
+
+    .btn-emerald {
+      background: var(--emerald);
+      color: var(--bg-obsidian);
+      border-color: var(--emerald);
+    }
+    .btn-emerald:hover { background: #34d399; color: var(--bg-obsidian); }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+    }
+
+    .select-input {
+      background: var(--bg-input);
+      border: 1px solid var(--border-strong);
+      color: var(--text-main);
+      border-radius: var(--radius-sm);
+      padding: 7px 12px;
+      font-size: 0.8rem;
+      font-family: var(--font-mono);
+      outline: none;
+    }
+    .select-input:focus { border-color: var(--cyan); }
+
+    /* Custom Range Slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      background: #1e293b;
+      border-radius: 99px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--cyan);
+      border: 2px solid var(--bg-obsidian);
+      box-shadow: 0 0 10px rgba(34, 211, 238, 0.6);
+      cursor: pointer;
+    }
+
+    /* =====================================================================
+       6. POSE ESTIMATION STUDIO LAYOUT
+       ===================================================================== */
+    .studio-top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(9, 14, 26, 0.7);
+      border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    }
+
+    .studio-top-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .preset-drawer {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(14, 21, 38, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .cat-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .cat-pill {
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      transition: all 0.16s;
+    }
+    .cat-pill:hover { color: #fff; border-color: var(--border-strong); }
+    .cat-pill.active {
+      background: var(--cyan-bg);
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+
+    .preset-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .preset-btn {
+      padding: 6px 11px;
+      border-radius: var(--radius-sm);
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      transition: all 0.16s;
+    }
+    .preset-btn:hover { color: #fff; border-color: rgba(34, 211, 238, 0.45); }
+    .preset-btn.active {
+      background: var(--cyan-bg);
+      border-color: var(--cyan);
+      color: #fff;
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.18);
+    }
+
+    .studio-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(340px, 1fr);
+      gap: 20px;
+      padding: 20px;
+      align-items: start;
+    }
+
+    /* Left Column: Canvas + Controls */
+    .canvas-shell {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 760 / 480;
+      background: #050912;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      user-select: none;
+    }
+
+    #poseCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+    }
+
+    .canvas-hud-tl {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    .canvas-hud-tr {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 14px;
+      border-radius: var(--radius-md);
+      background: rgba(6, 10, 20, 0.84);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+    .hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 11px;
+      border-radius: 10px;
+      background: rgba(6, 10, 20, 0.84);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border-strong);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+    }
+
+    .drag-banner {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      background: rgba(129, 140, 248, 0.18);
+      border: 1px solid rgba(129, 140, 248, 0.45);
+      color: #e0e7ff;
+      font-size: 0.78rem;
+      backdrop-filter: blur(8px);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .webcam-bar {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .controls-bar {
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .slider-row label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .slider-row input[type="range"] {
+      flex: 1;
+      min-width: 140px;
+    }
+
+    .toggle-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .tog-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.16s;
+      user-select: none;
+    }
+
+    .tog-pill input {
+      accent-color: var(--cyan);
+      width: 14px;
+      height: 14px;
+      cursor: pointer;
+    }
+
+    .tog-pill:has(input:checked) {
+      border-color: rgba(34, 211, 238, 0.5);
+      color: var(--text-main);
+      background: rgba(34, 211, 238, 0.1);
+    }
+
+    /* Right Column: 3-Tab Telemetry Panel */
+    .telemetry-panel {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .tab-header {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid var(--border);
+      background: rgba(14, 21, 38, 0.9);
+    }
+
+    .tab-btn {
+      padding: 12px 8px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      border-bottom: 2px solid transparent;
+      transition: all 0.18s;
+      text-align: center;
+    }
+
+    .tab-btn:hover { color: #fff; }
+    .tab-btn.active {
+      color: var(--cyan);
+      border-bottom-color: var(--cyan);
+      background: rgba(34, 211, 238, 0.06);
+    }
+
+    .tab-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Coach Score Card */
+    .score-box {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px;
+      border-radius: var(--radius-md);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+    }
+
+    .score-ring-wrap {
+      position: relative;
+      width: 68px;
+      height: 68px;
+      flex-shrink: 0;
+    }
+
+    .score-ring-wrap svg {
+      width: 68px;
+      height: 68px;
+      transform: rotate(-90deg);
+    }
+
+    .score-ring-val {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 0.95rem;
+    }
+
+    .coach-banner {
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      font-size: 0.82rem;
+      line-height: 1.5;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      background: var(--emerald-bg);
+      color: #d1fae5;
+    }
+
+    .coach-banner.warn {
+      border-color: rgba(245, 158, 11, 0.4);
+      background: var(--amber-bg);
+      color: #fef3c7;
+    }
+
+    .coach-banner.fail {
+      border-color: rgba(244, 63, 94, 0.45);
+      background: var(--rose-bg);
+      color: #ffe4e6;
+    }
+
+    .checkpoint-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .cp-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+    }
+
+    .cp-badge {
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .cp-badge.pass { background: var(--emerald-bg); color: #34d399; }
+    .cp-badge.warn { background: var(--amber-bg); color: #fbbf24; }
+    .cp-badge.fail { background: var(--rose-bg); color: #fb7185; }
+
+    /* Joint Angle Gauges */
+    .gauges-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .gauge-card {
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+    }
+    .gauge-card.span-2 { grid-column: span 2; }
+
+    .gauge-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.74rem;
+      margin-bottom: 6px;
+    }
+
+    .progress-track {
+      height: 6px;
+      border-radius: 99px;
+      background: #1e293b;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width 0.08s linear;
+    }
+
+    /* Body Parts Monitor Feed */
+    .monitor-scroll {
+      max-height: 410px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 4px;
+    }
+
+    .kp-card {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .kp-card:hover, .kp-card.locked {
+      border-color: var(--cyan);
+      background: rgba(34, 211, 238, 0.08);
+    }
+
+    .kp-card.dimmed { opacity: 0.45; }
+
+    .kp-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .kp-role {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      margin: 4px 0 6px;
+    }
+
+    .kp-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-dim);
+    }
+
+    /* Proper Form Guide Tab */
+    .guide-block {
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 0.82rem;
+    }
+
+    .guide-block h4 {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 8px;
+    }
+
+    .guide-block ol, .guide-block ul {
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      color: var(--text-muted);
+    }
+
+    /* =====================================================================
+       7. ARCHITECTURE PIPELINE (Section 3)
+       ===================================================================== */
+    .pipeline-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .pipe-node {
+      padding: 18px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      text-align: left;
+      transition: all 0.2s;
+      position: relative;
+    }
+
+    .pipe-node:hover { border-color: var(--cyan); transform: translateY(-2px); }
+    .pipe-node.active {
+      border-color: var(--cyan);
+      background: rgba(34, 211, 238, 0.10);
+      box-shadow: 0 0 20px rgba(34, 211, 238, 0.14);
+    }
+
+    .pipe-num {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--cyan);
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+
+    .pipe-title {
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: #fff;
+    }
+
+    .pipe-sub {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .blitting-loop {
+      padding: 10px 16px;
+      border-radius: var(--radius-md);
+      border: 1px dashed rgba(34, 211, 238, 0.45);
+      background: rgba(34, 211, 238, 0.05);
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--cyan);
+      text-align: center;
+      margin-bottom: 16px;
+    }
+
+    /* =====================================================================
+       8. DEEP LEARNING & OUTPUT STRIDE VISUALIZER (Section 4)
+       ===================================================================== */
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .stride-wrap {
+      display: grid;
+      grid-template-columns: 1fr 1.1fr;
+      gap: 20px;
+      align-items: center;
+    }
+
+    #strideCanvas {
+      width: 100%;
+      max-width: 340px;
+      aspect-ratio: 1 / 1;
+      background: #050912;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      display: block;
+      margin: 0 auto;
+    }
+
+    .eq-box {
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: var(--bg-input);
+      border: 1px solid rgba(129, 140, 248, 0.35);
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: #c7d2fe;
+      margin: 12px 0;
+    }
+
+    /* =====================================================================
+       9. COCO 17 TOPOLOGY EXPLORER (Section 5)
+       ===================================================================== */
+    .topo-grid {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .svg-stage {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .data-table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--bg-card);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+
+    th, td {
+      padding: 11px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      background: rgba(9, 14, 26, 0.85);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      letter-spacing: 0.06em;
+    }
+
+    tr.topo-row { cursor: pointer; transition: background 0.15s; }
+    tr.topo-row:hover, tr.topo-row.active { background: rgba(34, 211, 238, 0.10); }
+
+    /* =====================================================================
+       10. CODE VIEWER (Section 6)
+       ===================================================================== */
+    .code-shell {
+      background: #070b14;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-xl);
+      overflow: hidden;
+    }
+
+    .code-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 16px;
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+    }
+
+    pre {
+      padding: 18px 20px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      line-height: 1.65;
+      color: #e2e8f0;
+    }
+
+    .tok-kw { color: #c084fc; }
+    .tok-fn { color: #38bdf8; }
+    .tok-str { color: #34d399; }
+    .tok-cm { color: #64748b; font-style: italic; }
+    .tok-num { color: #fbbf24; }
+
+    /* =====================================================================
+       11. BENCHMARKS & ROADMAP (Sections 7 & 8)
+       ===================================================================== */
+    .chip-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .param-chip {
+      padding: 6px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--cyan);
+    }
+
+    .bench-row {
+      margin-bottom: 16px;
+    }
+
+    .bench-bar-bg {
+      height: 12px;
+      border-radius: 99px;
+      background: #1e293b;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+
+    .bench-bar-fill {
+      height: 100%;
+      border-radius: 99px;
+    }
+
+    .roadmap-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .road-card {
+      padding: 18px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .road-old {
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--rose-bg);
+      border: 1px solid rgba(244, 63, 94, 0.25);
+      font-size: 0.78rem;
+      color: #fecdd3;
+    }
+
+    .road-new {
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--emerald-bg);
+      border: 1px solid rgba(16, 185, 129, 0.25);
+      font-size: 0.78rem;
+      color: #d1fae5;
+    }
+
+    footer {
+      margin-top: 40px;
+      padding: 28px 0 40px;
+      border-top: 1px solid var(--border);
+      color: var(--text-dim);
+      font-size: 0.82rem;
+      text-align: center;
+    }
+
+    /* Toast Notification */
+    #toast {
+      position: fixed;
+      bottom: 22px;
+      right: 22px;
+      z-index: 200;
+      padding: 10px 16px;
+      border-radius: var(--radius-md);
+      background: #0f172a;
+      border: 1px solid var(--cyan);
+      color: #fff;
+      font-size: 0.82rem;
+      font-weight: 600;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+      opacity: 0;
+      transform: translateY(12px);
+      pointer-events: none;
+      transition: all 0.22s;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+
+    /* =====================================================================
+       12. RESPONSIVE BREAKPOINTS
+       ===================================================================== */
+    @media (max-width: 1080px) {
+      .studio-grid { grid-template-columns: 1fr; }
+      .pipeline-grid, .roadmap-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .topo-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 760px) {
+      .stats-grid, .two-col, .stride-wrap { grid-template-columns: 1fr; }
+      .pipeline-grid, .roadmap-grid { grid-template-columns: 1fr; }
+      .status-pill { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =================================================================== -->
+  <!-- 1. STICKY GLASSMORPHIC NAVBAR                                       -->
+  <!-- =================================================================== -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="#" class="brand">
+        <span class="brand-icon">PN</span>
+        <span>PoseNet Studio <span style="color:var(--cyan)">• ml5.js</span></span>
+      </a>
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#studio">Studio</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#deeplearning">Deep Learning</a>
+        <a href="#topology">COCO 17</a>
+        <a href="#code">Source Code</a>
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="#roadmap">Roadmap</a>
+      </nav>
+      <div class="status-pill">
+        <span class="pulse-dot"></span>
+        WebGL Edge Ready
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- =================================================================== -->
+    <!-- HERO SECTION                                                        -->
+    <!-- =================================================================== -->
+    <section class="hero">
+      <span class="hero-eyebrow">Technical Project Report • Computer Vision &amp; Edge ML</span>
+      <h1>Real-Time Human Pose Estimation Using PoseNet &amp; ml5.js</h1>
+      <p class="hero-sub">
+        Interactive architectural analysis, biomechanical AI Form Coach, and live client-side simulation for
+        <code>campusx-official/posenet-demo-ml5js</code> — executing Google's pre-trained PoseNet neural network
+        directly in the browser via HTML5, JavaScript, <code>ml5.js</code>, and <code>p5.js</code> with zero backend servers.
+      </p>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-val cyan">17 Joints</div>
+          <div class="stat-label">MS COCO Anatomical Keypoints</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val emerald">0 ms</div>
+          <div class="stat-label">Server Round-Trip Latency</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val indigo">17★ / 74</div>
+          <div class="stat-label">GitHub Stars &amp; Forks</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val amber">6 Commits</div>
+          <div class="stat-label">Zero-Build Static Codebase</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 2. INTERACTIVE POSE ESTIMATION STUDIO & REAL-TIME AI FORM COACH     -->
+    <!-- =================================================================== -->
+    <section id="studio">
+      <div class="sec-head">
+        <div>
+          <span class="sec-tag">Interactive Workspace • Cyber-Anatomical HUD &amp; AI Form Coach</span>
+          <h2 class="sec-title">Pose Estimation Studio &amp; Real-Time AI Form Checker</h2>
+          <p class="sec-desc">Explore 17 categorized workouts &amp; poses, toggle Proper Form vs. Common Mistake simulation, inspect Ideal Ghost alignment overlays, and monitor all 17 MS COCO keypoints live.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <!-- Top Control Bar -->
+        <div class="studio-top-bar">
+          <div class="studio-top-group">
+            <!-- Mode Switcher -->
+            <div class="seg-group">
+              <button id="btn-mode-sim" class="seg-btn active-cyan">Interactive Simulation</button>
+              <button id="btn-mode-cam" class="seg-btn">Live Webcam (ml5.js)</button>
+            </div>
+            <!-- Form Simulation Switcher -->
+            <div class="seg-group">
+              <button id="btn-form-proper" class="seg-btn active-emerald">✓ Proper Form</button>
+              <button id="btn-form-mistake" class="seg-btn">⚠ Simulate Common Mistake</button>
+            </div>
+          </div>
+
+          <div class="studio-top-group">
+            <!-- Renderer Toggle -->
+            <div class="seg-group">
+              <button id="btn-style-cyber" class="seg-btn active-indigo">Cyber-Anatomical HUD</button>
+              <button id="btn-style-classic" class="seg-btn">Classic PoseNet</button>
+            </div>
+            <!-- Playback + FPS + Active Joints -->
+            <button id="btn-play-pause" class="btn">⏸ Pause</button>
+            <span class="badge" style="color:var(--emerald)"><span id="hud-fps">60</span> FPS</span>
+            <span class="badge" style="color:var(--cyan)"><span id="hud-kp-count">17</span>/17</span>
+          </div>
+        </div>
+
+        <!-- Categorized Workout & Pose Selector -->
+        <div class="preset-drawer">
+          <div class="cat-row" id="cat-row">
+            <button data-cat="all" class="cat-pill active">All (17)</button>
+            <button data-cat="strength" class="cat-pill">Strength (7)</button>
+            <button data-cat="cardio" class="cat-pill">Cardio (4)</button>
+            <button data-cat="core" class="cat-pill">Core (2)</button>
+            <button data-cat="yoga" class="cat-pill">Yoga (3)</button>
+            <button data-cat="sandbox" class="cat-pill">Sandbox (1)</button>
+          </div>
+          <div class="preset-grid" id="preset-grid">
+            <!-- Strength (7) -->
+            <button data-preset="bicep" data-cat="strength" class="preset-btn active">💪 Bicep Curl</button>
+            <button data-preset="squat" data-cat="strength" class="preset-btn">🦵 Squat</button>
+            <button data-preset="pushup" data-cat="strength" class="preset-btn">🔥 Push-Up</button>
+            <button data-preset="pullup" data-cat="strength" class="preset-btn">🏋️ Pull-Up</button>
+            <button data-preset="ohp" data-cat="strength" class="preset-btn">🙆 Overhead Press</button>
+            <button data-preset="lunge" data-cat="strength" class="preset-btn">🦿 Forward Lunge</button>
+            <button data-preset="rdl" data-cat="strength" class="preset-btn">⚡ Romanian Deadlift</button>
+            <!-- Cardio (4) -->
+            <button data-preset="jack" data-cat="cardio" class="preset-btn">⭐ Jumping Jack</button>
+            <button data-preset="climber" data-cat="cardio" class="preset-btn">⛰️ Mountain Climbers</button>
+            <button data-preset="jogging" data-cat="cardio" class="preset-btn">🏃 Jogging</button>
+            <button data-preset="highknees" data-cat="cardio" class="preset-btn">⚡ High Knees</button>
+            <!-- Core (2) -->
+            <button data-preset="plank" data-cat="core" class="preset-btn">🧱 Plank Hold</button>
+            <button data-preset="bridge" data-cat="core" class="preset-btn">🌉 Glute Bridge</button>
+            <!-- Yoga (3) -->
+            <button data-preset="warrior" data-cat="yoga" class="preset-btn">🧘 Warrior II</button>
+            <button data-preset="tree" data-cat="yoga" class="preset-btn">🌳 Tree Pose</button>
+            <button data-preset="downdog" data-cat="yoga" class="preset-btn">🐕 Downward Dog</button>
+            <!-- Sandbox (1) -->
+            <button data-preset="drag" data-cat="sandbox" class="preset-btn">✋ Interactive Drag Lab</button>
+          </div>
+        </div>
+
+        <!-- 2-Column Studio Workspace -->
+        <div class="studio-grid">
+          <!-- LEFT COLUMN: High-DPI Canvas + Webcam Bar + Controls -->
+          <div>
+            <div class="canvas-shell" id="canvas-shell">
+              <canvas id="poseCanvas" width="760" height="480"></canvas>
+              <video id="webcamVideo" playsinline muted class="hidden"></video>
+
+              <!-- Top-Left HUD Pills -->
+              <div class="canvas-hud-tl">
+                <div class="hud-pill" id="hud-form-pill" style="border-color:rgba(16,185,129,0.45)">
+                  <span id="hud-form-dot" style="width:9px;height:9px;border-radius:50%;background:var(--emerald)"></span>
+                  <span id="hud-workout-pill" style="color:#fff">Bicep Curl</span>
+                  <span style="color:var(--text-dim)">|</span>
+                  <span id="hud-form-score" style="color:var(--emerald)">98%</span>
+                  <span id="hud-form-status" style="color:#a7f3d0">OPTIMAL FORM</span>
+                </div>
+                <div id="hud-cadence-pill" class="hud-pill hidden" style="color:var(--indigo);border-color:rgba(129,140,248,0.4)">
+                  CADENCE: <span id="hud-cadence-val" style="color:#fff">164 SPM</span>
+                </div>
+              </div>
+
+              <!-- Top-Right Rep / Hold Counter -->
+              <div class="canvas-hud-tr" id="rep-hud">
+                <div>
+                  <div id="rep-label" class="mono" style="font-size:0.65rem;color:var(--text-muted);text-transform:uppercase">Bicep Curl Reps</div>
+                  <div style="display:flex;align-items:baseline;gap:6px;margin-top:2px">
+                    <span id="rep-count" class="mono" style="font-size:1.55rem;font-weight:800;color:var(--emerald);line-height:1">0</span>
+                    <span id="rep-sub" class="mono" style="font-size:0.68rem;color:var(--text-muted)">clean</span>
+                  </div>
+                </div>
+                <div style="text-align:right">
+                  <div id="rep-phase" class="mono" style="font-size:0.65rem;font-weight:800;padding:3px 7px;border-radius:5px;background:#1e293b;color:var(--cyan)">CURLING</div>
+                  <button id="btn-reset-reps" style="font-size:0.68rem;color:var(--text-muted);text-decoration:underline;margin-top:4px">Reset</button>
+                </div>
+              </div>
+
+              <!-- Drag Lab Banner -->
+              <div id="drag-banner" class="drag-banner hidden">
+                <span>Click or touch &amp; drag any of the 17 joints to test live AI Form evaluation.</span>
+                <label style="display:flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:0.74rem">
+                  Rules:
+                  <select id="drag-rule-select" class="select-input">
+                    <option value="bicep">Bicep Curl</option>
+                    <option value="squat">Squat</option>
+                    <option value="pushup">Push-Up</option>
+                    <option value="pullup">Pull-Up</option>
+                    <option value="ohp">Overhead Press</option>
+                    <option value="lunge">Forward Lunge</option>
+                    <option value="rdl">Romanian Deadlift</option>
+                    <option value="plank">Plank Hold</option>
+                    <option value="warrior">Warrior II</option>
+                    <option value="downdog">Downward Dog</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <!-- Live Webcam Mode Bar -->
+            <div id="webcam-bar" class="webcam-bar hidden">
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
+                <button id="btn-enable-cam" class="btn btn-emerald">Enable Webcam &amp; Load ml5.js PoseNet</button>
+                <select id="cam-rule-select" class="select-input">
+                  <option value="bicep">Check: Bicep Curl</option>
+                  <option value="squat">Check: Squat</option>
+                  <option value="pushup">Check: Push-Up</option>
+                  <option value="ohp">Check: Overhead Press</option>
+                  <option value="plank">Check: Plank Hold</option>
+                  <option value="warrior">Check: Warrior II</option>
+                </select>
+              </div>
+              <span id="cam-status" class="mono" style="font-size:0.76rem;color:var(--text-muted)">Status: Idle</span>
+            </div>
+
+            <!-- Sleek Controls Bar Below Canvas -->
+            <div class="controls-bar">
+              <div class="slider-row">
+                <label for="slider-conf">Confidence Threshold (<span class="mono" style="color:var(--cyan)">kp.score</span>): <strong id="conf-val" class="mono" style="color:var(--cyan)">0.20</strong></label>
+                <input id="slider-conf" type="range" min="0.00" max="0.95" step="0.05" value="0.20" />
+              </div>
+              <div class="toggle-pills">
+                <label class="tog-pill"><input id="tog-ghost" type="checkbox" checked /> Ideal Ghost</label>
+                <label class="tog-pill"><input id="tog-mirror" type="checkbox" /> Mirror Canvas</label>
+                <label class="tog-pill"><input id="tog-ar" type="checkbox" /> AR Sunglasses</label>
+                <label class="tog-pill"><input id="tog-jitter" type="checkbox" /> Sensor Jitter</label>
+                <label class="tog-pill"><input id="tog-ema" type="checkbox" checked /> EMA Smoothing</label>
+                <label class="tog-pill"><input id="tog-voice" type="checkbox" /> Voice Coach</label>
+              </div>
+            </div>
+          </div>
+
+          <!-- RIGHT COLUMN: Clean 3-Tab Telemetry Panel -->
+          <div class="telemetry-panel">
+            <div class="tab-header">
+              <button data-tab="coach" class="tab-btn active">AI Form Coach</button>
+              <button data-tab="monitor" class="tab-btn">Body Parts (17)</button>
+              <button data-tab="guide" class="tab-btn">Proper Form Guide</button>
+            </div>
+
+            <!-- TAB 1: AI FORM COACH -->
+            <div id="tab-coach" class="tab-body">
+              <div class="score-box">
+                <div class="score-ring-wrap">
+                  <svg viewBox="0 0 64 64">
+                    <circle cx="32" cy="32" r="26" fill="none" stroke="#1e293b" stroke-width="6"></circle>
+                    <circle id="coach-ring-arc" cx="32" cy="32" r="26" fill="none" stroke="#10b981" stroke-width="6" stroke-linecap="round" stroke-dasharray="163.36" stroke-dashoffset="4"></circle>
+                  </svg>
+                  <div id="coach-score-text" class="score-ring-val">98%</div>
+                </div>
+                <div style="min-width:0">
+                  <span id="coach-status-badge" class="cp-badge pass">OPTIMAL FORM</span>
+                  <div id="coach-workout-title" style="font-weight:800;font-size:1rem;margin-top:4px;color:#fff">Bicep Curl</div>
+                  <div id="coach-muscles" class="mono" style="font-size:0.74rem;color:var(--text-muted)">Biceps • Brachialis</div>
+                </div>
+              </div>
+
+              <div id="coach-banner" class="coach-banner">
+                <strong>✓ Optimal Execution!</strong> All biomechanical checkpoints are within target range.
+              </div>
+
+              <div>
+                <div class="mono" style="font-size:0.7rem;color:var(--text-muted);text-transform:uppercase;margin-bottom:8px">Live Biomechanical Checkpoints</div>
+                <div id="coach-checkpoints" class="checkpoint-list"></div>
+              </div>
+
+              <div>
+                <div class="mono" style="font-size:0.7rem;color:var(--text-muted);text-transform:uppercase;margin-bottom:8px">Live atan2() Joint Angle Gauges</div>
+                <div class="gauges-grid">
+                  <div class="gauge-card">
+                    <div class="gauge-top"><span style="color:var(--text-muted)">L-Elbow</span><strong id="ang-le" class="mono" style="color:var(--cyan)">--°</strong></div>
+                    <div class="progress-track"><div id="bar-le" class="progress-fill" style="width:0%;background:var(--cyan)"></div></div>
+                  </div>
+                  <div class="gauge-card">
+                    <div class="gauge-top"><span style="color:var(--text-muted)">R-Elbow</span><strong id="ang-re" class="mono" style="color:var(--cyan)">--°</strong></div>
+                    <div class="progress-track"><div id="bar-re" class="progress-fill" style="width:0%;background:var(--cyan)"></div></div>
+                  </div>
+                  <div class="gauge-card">
+                    <div class="gauge-top"><span style="color:var(--text-muted)">L-Knee</span><strong id="ang-lk" class="mono" style="color:var(--rose)">--°</strong></div>
+                    <div class="progress-track"><div id="bar-lk" class="progress-fill" style="width:0%;background:var(--rose)"></div></div>
+                  </div>
+                  <div class="gauge-card">
+                    <div class="gauge-top"><span style="color:var(--text-muted)">R-Knee</span><strong id="ang-rk" class="mono" style="color:var(--rose)">--°</strong></div>
+                    <div class="progress-track"><div id="bar-rk" class="progress-fill" style="width:0%;background:var(--rose)"></div></div>
+                  </div>
+                  <div class="gauge-card span-2">
+                    <div class="gauge-top"><span style="color:var(--indigo)">Hip / Core Alignment (Shoulder–Hip–Ankle)</span><strong id="ang-core" class="mono" style="color:var(--indigo)">--°</strong></div>
+                    <div class="progress-track"><div id="bar-core" class="progress-fill" style="width:0%;background:var(--indigo)"></div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 2: BODY PARTS MONITOR (17 MS COCO KEYPOINTS) -->
+            <div id="tab-monitor" class="tab-body hidden">
+              <div class="guide-block" style="padding:10px 12px">
+                <div class="mono" style="font-size:0.7rem;color:var(--cyan);margin-bottom:3px">ACTIVE BIOMECHANICS FOCUS</div>
+                <div id="monitor-focus-note" style="font-size:0.78rem;color:var(--text-muted)">Hover or click any keypoint card below to lock a cyan targeting reticle on the canvas.</div>
+              </div>
+              <div class="cat-row" id="mon-filter-row">
+                <button data-mfilter="all" class="cat-pill active">All</button>
+                <button data-mfilter="head" class="cat-pill">Head</button>
+                <button data-mfilter="torso" class="cat-pill">Torso</button>
+                <button data-mfilter="arms" class="cat-pill">Arms</button>
+                <button data-mfilter="legs" class="cat-pill">Legs</button>
+              </div>
+              <div id="monitor-list" class="monitor-scroll"></div>
+            </div>
+
+            <!-- TAB 3: PROPER FORM GUIDE -->
+            <div id="tab-guide" class="tab-body hidden">
+              <div class="guide-block">
+                <h4 style="color:var(--cyan)">Target Muscles &amp; Ideal Angle Targets</h4>
+                <div id="guide-muscles" style="font-weight:700;color:#fff;margin-bottom:4px"></div>
+                <div id="guide-angles" class="mono" style="font-size:0.76rem;color:var(--emerald)"></div>
+              </div>
+              <div class="guide-block">
+                <h4 style="color:var(--emerald)">Step-by-Step Proper Form Checklist</h4>
+                <ol id="guide-steps"></ol>
+              </div>
+              <div class="guide-block" style="border-color:rgba(244,63,94,0.35);background:rgba(244,63,94,0.06)">
+                <h4 style="color:var(--rose)">Common Mistake Breakdown</h4>
+                <ul id="guide-mistakes"></ul>
+                <button id="btn-guide-toggle-mistake" class="btn" style="margin-top:12px;width:100%;border-color:var(--rose);color:#fda4af">
+                  ⚠ Toggle Common Mistake Live on Canvas
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 3. SYSTEM ARCHITECTURE — DUAL-LOOP EXECUTION PIPELINE               -->
+    <!-- =================================================================== -->
+    <section id="architecture">
+      <div class="sec-head">
+        <div>
+          <span class="sec-tag">Section 3 • Zero-Backend Edge Inference</span>
+          <h2 class="sec-title">Client-Side Dual-Loop Execution Pipeline</h2>
+          <p class="sec-desc">Click any pipeline stage to inspect how <code>posenet-demo-ml5js</code> decouples asynchronous WebGL neural inference from synchronous 60 FPS HTML5 canvas rendering.</p>
+        </div>
+      </div>
+
+      <div class="pipeline-grid" id="pipeline-grid">
+        <button data-stage="0" class="pipe-node active">
+          <div class="pipe-num">STAGE 01</div>
+          <div class="pipe-title">WebRTC Capture</div>
+          <div class="pipe-sub">createCapture(VIDEO)</div>
+        </button>
+        <button data-stage="1" class="pipe-node">
+          <div class="pipe-num">STAGE 02</div>
+          <div class="pipe-title">PoseNet CNN (WebGL)</div>
+          <div class="pipe-sub">TensorFlow.js GLSL Shaders</div>
+        </button>
+        <button data-stage="2" class="pipe-node">
+          <div class="pipe-num">STAGE 03</div>
+          <div class="pipe-title">Pose State Array</div>
+          <div class="pipe-sub">poses = results[]</div>
+        </button>
+        <button data-stage="3" class="pipe-node">
+          <div class="pipe-num">STAGE 04</div>
+          <div class="pipe-title">p5.js 60 FPS Render</div>
+          <div class="pipe-sub">HTML5 Canvas 2D API</div>
+        </button>
+      </div>
+
+      <div class="blitting-loop">
+        ⟵ ─ ─ ─ ─ Direct RGB Video Frame Blitting (Synchronized with Latest Asynchronous Keypoint Coordinates) ─ ─ ─ ─ ⟶
+      </div>
+
+      <div class="card card-pad" id="pipe-inspector">
+        <div class="mono" style="font-size:0.74rem;color:var(--cyan);margin-bottom:6px" id="pipe-ins-tag">STAGE 01 • HARDWARE STREAM ACQUISITION</div>
+        <h3 style="font-size:1.1rem;color:#fff;margin-bottom:6px" id="pipe-ins-title">WebRTC Webcam Acquisition via getUserMedia()</h3>
+        <p style="font-size:0.88rem;color:var(--text-muted)" id="pipe-ins-desc">
+          During p5.js setup(), createCapture(VIDEO) invokes navigator.mediaDevices.getUserMedia(). Raw RGB frames stream at native resolution (640×480) into a hidden off-screen HTML5 &lt;video&gt; DOM node with zero server uploads and complete user privacy.
+        </p>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 4. DEEP LEARNING MECHANICS — BACKBONES & OUTPUT STRIDE VISUALIZER   -->
+    <!-- =================================================================== -->
+    <section id="deeplearning">
+      <div class="sec-head">
+        <div>
+          <span class="sec-tag">Section 4 • Convolutional Neural Architectures</span>
+          <h2 class="sec-title">Backbones, Heatmaps &amp; Output Stride Decoding</h2>
+          <p class="sec-desc">PoseNet predicts coarse sigmoid confidence heatmaps and sub-pixel short-range offset vectors to localize all 17 joints with spatial invariance.</p>
+        </div>
+      </div>
+
+      <div class="two-col" style="margin-bottom:20px">
+        <div class="card card-pad">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <h3 style="font-size:1.1rem;color:#fff">MobileNetV1 <span style="color:var(--cyan);font-size:0.8rem">(Default)</span></h3>
+            <span class="cp-badge pass">30–60 FPS</span>
+          </div>
+          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:10px">
+            <strong>Depthwise Separable Convolutions:</strong> Factorizes standard convolutions into depthwise spatial filters and 1×1 pointwise projections, drastically reducing parameter count and FLOPs for real-time browser WebGL execution.
+          </p>
+          <div class="mono" style="font-size:0.75rem;color:var(--cyan)">Best for: Live webcams, mobile browsers, low-latency interactive UI</div>
+        </div>
+        <div class="card card-pad">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <h3 style="font-size:1.1rem;color:#fff">ResNet50</h3>
+            <span class="cp-badge warn">10–25 FPS</span>
+          </div>
+          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:10px">
+            <strong>Deep Residual Bottleneck Blocks:</strong> Employs skip connections across 50 layers to preserve fine spatial gradients, delivering higher localization accuracy on occluded or complex poses at higher GPU memory cost.
+          </p>
+          <div class="mono" style="font-size:0.75rem;color:var(--amber)">Best for: Desktop discrete GPUs, static image analysis, high-precision tracking</div>
+        </div>
+      </div>
+
+      <div class="card card-pad stride-wrap">
+        <div>
+          <canvas id="strideCanvas" width="320" height="320"></canvas>
+        </div>
+        <div>
+          <div class="mono" style="font-size:0.74rem;color:var(--cyan);margin-bottom:6px">INTERACTIVE HEATMAP &amp; OFFSET VECTOR VISUALIZER</div>
+          <h3 style="font-size:1.15rem;color:#fff;margin-bottom:8px">Output Stride Resolution Tradeoff</h3>
+          <p style="font-size:0.86rem;color:var(--text-muted);margin-bottom:14px">
+            Select an <code>outputStride</code> (<strong>S</strong>) to see how coarse grid resolution changes. The cyan dot marks the argmax grid cell center, and the amber arrow applies the short-range offset vector <code>(Δx, Δy)</code> to recover the exact sub-pixel joint coordinate.
+          </p>
+          <div class="seg-group" style="margin-bottom:12px">
+            <button data-stride="8" class="seg-btn stride-btn">Stride 8 (Dense / High GPU)</button>
+            <button data-stride="16" class="seg-btn stride-btn active-cyan">Stride 16 (Default)</button>
+            <button data-stride="32" class="seg-btn stride-btn">Stride 32 (Fast / Coarse)</button>
+          </div>
+          <div class="eq-box">
+            X_exact = (j × S) + Δx_k(i, j)<br/>
+            Y_exact = (i × S) + Δy_k(i, j)
+          </div>
+          <div id="stride-stats" class="mono" style="font-size:0.78rem;color:var(--text-muted)">
+            Grid Size: 21×21 cells • Heatmap Channels: 17 • Offset Channels: 34
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 5. ANATOMICAL 17-KEYPOINT MS COCO TOPOLOGY EXPLORER                 -->
+    <!-- =================================================================== -->
+    <section id="topology">
+      <div class="sec-head">
+        <div>
+          <span class="sec-tag">Section 5 • MS COCO Skeletal Standard</span>
+          <h2 class="sec-title">Anatomical 17-Keypoint Topology Explorer</h2>
+          <p class="sec-desc">Hover or click any joint on the schematic body SVG or in the reference table to inspect its index, segment, and tracking role.</p>
+        </div>
+        <div class="cat-row" id="topo-filter-row">
+          <button data-tfilter="all" class="cat-pill active">All 17</button>
+          <button data-tfilter="head" class="cat-pill">Head</button>
+          <button data-tfilter="torso" class="cat-pill">Torso</button>
+          <button data-tfilter="arms" class="cat-pill">Arms</button>
+          <button data-tfilter="legs" class="cat-pill">Legs</button>
+        </div>
+      </div>
+
+      <div class="topo-grid">
+        <div class="svg-stage">
+          <svg id="cocoSvg" viewBox="0 0 260 400" width="240" height="370" aria-label="MS COCO 17 Keypoints Schematic"></svg>
+          <div class="guide-block" style="margin-top:12px;width:100%;border-color:rgba(245,158,11,0.35);background:rgba(245,158,11,0.07)">
+            <h4 style="color:var(--amber)">Anatomical Laterality Note</h4>
+            <p style="font-size:0.76rem;color:var(--text-muted)">
+              Labels like <code>leftWrist</code> and <code>rightShoulder</code> refer to the subject's own anatomical left/right — not screen-left or screen-right on an unmirrored webcam feed.
+            </p>
+          </div>
+        </div>
+
+        <div class="data-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Idx</th>
+                <th>Part Identifier</th>
+                <th>Body Segment</th>
+                <th>Adjacent Nodes &amp; Tracking Role</th>
+              </tr>
+            </thead>
+            <tbody id="coco-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 6. SOURCE CODE WALKTHROUGH                                          -->
+    <!-- =================================================================== -->
+    <section id="code">
+      <div class="sec-head">
+        <div>
+          <span class="sec-tag">Section 6 &amp; 9 • Repository Codebase</span>
+          <h2 class="sec-title">Source Code Walkthrough &amp; Joint Angle Extension</h2>
+          <p class="sec-desc">Inspect the zero-build static entry point, event-driven p5.js rendering loop, and trigonometric <code>atan2()</code> joint angle helper.</p>
+        </div>
+      </div>
+
+      <div class="code-shell">
+        <div class="code-bar">
+          <div class="seg-group">
+            <button data-code="html" class="seg-btn code-tab active-cyan">index.html</button>
+            <button data-code="sketch" class="seg-btn code-tab">sketch.js</button>
+            <button data-code="angle" class="seg-btn code-tab">calculateJointAngle()</button>
+          </div>
+          <button id="btn-copy-code" class="btn">📋 Copy Code</button>
+        </div>
+        <pre id="code-display"></pre>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 7. SINGLE-POSE VS MULTI-POSE & HARDWARE BENCHMARKS                  -->
+    <!-- =================================================================== -->
+    <section id="benchmarks">
+      <div class="sec-head">
+        <div>
+          <span class="sec-tag">Sections 7 &amp; 8 • Decoding Algorithms &amp; Telemetry</span>
+          <h2 class="sec-title">Single-Pose vs. Multi-Pose &amp; Hardware Benchmarks</h2>
+          <p class="sec-desc">Compare algorithmic complexity, tune ml5.poseNet() hyperparameters, and review expected client-side WebGL frame rates.</p>
+        </div>
+      </div>
+
+      <div class="data-table-wrap" style="margin-bottom:20px">
+        <table>
+          <thead>
+            <tr>
+              <th>Dimension</th>
+              <th>Single-Pose Mode (singlePose())</th>
+              <th>Multi-Pose Mode (multiPose())</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Algorithmic Strategy</strong></td>
+              <td>Global argmax across each of the 17 heatmaps independently + local offset refinement.</td>
+              <td>Extracts local heatmap peaks, builds priority queue, greedy bipartite graph matching via mid-range displacement vectors.</td>
+            </tr>
+            <tr>
+              <td><strong>Computational Cost</strong></td>
+              <td><span class="cp-badge pass">O(KG) — VERY FAST</span> Minimal CPU post-processing after CNN pass.</td>
+              <td><span class="cp-badge warn">O(NKG) — MODERATE</span> Requires NMS and iterative tree decoding per person N.</td>
+            </tr>
+            <tr>
+              <td><strong>Multi-Subject Behavior</strong></td>
+              <td>Unreliable with 2+ people; keypoints may snap inconsistently between subjects.</td>
+              <td>Cleanly separates up to <code>maxPoseDetections</code> (default 5) distinct individuals.</td>
+            </tr>
+            <tr>
+              <td><strong>Ideal Use Cases</strong></td>
+              <td>Solo fitness/yoga coaching, desktop webcam AR filters, single-player gesture UI.</td>
+              <td>Interactive museum installations, group dance tracking, classroom analytics.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="two-col">
+        <div class="card card-pad">
+          <h3 style="font-size:1.05rem;color:#fff;margin-bottom:6px">ml5.poseNet() Configurable Hyperparameters</h3>
+          <p style="font-size:0.84rem;color:var(--text-muted)">Pass an options object to balance accuracy vs. client-side latency:</p>
+          <div class="chip-wrap">
+            <span class="param-chip">architecture: 'MobileNetV1'</span>
+            <span class="param-chip">imageScaleFactor: 0.5</span>
+            <span class="param-chip">outputStride: 16</span>
+            <span class="param-chip">flipHorizontal: false</span>
+            <span class="param-chip">minConfidence: 0.5</span>
+            <span class="param-chip">nmsRadius: 20</span>
+          </div>
+        </div>
+
+        <div class="card card-pad">
+          <h3 style="font-size:1.05rem;color:#fff;margin-bottom:14px">Expected Client Hardware Frame Rates</h3>
+          <div class="bench-row">
+            <div style="display:flex;justify-content:space-between;font-size:0.82rem">
+              <span>Desktop / Laptop GPU (WebGL 2.0)</span>
+              <strong class="mono" style="color:var(--emerald)">45–60 FPS</strong>
+            </div>
+            <div class="bench-bar-bg"><div class="bench-bar-fill" style="width:95%;background:linear-gradient(90deg,var(--cyan),var(--emerald))"></div></div>
+          </div>
+          <div class="bench-row">
+            <div style="display:flex;justify-content:space-between;font-size:0.82rem">
+              <span>Mid-Range Smartphone (WebGL Mobile)</span>
+              <strong class="mono" style="color:var(--amber)">20–35 FPS</strong>
+            </div>
+            <div class="bench-bar-bg"><div class="bench-bar-fill" style="width:55%;background:var(--amber)"></div></div>
+          </div>
+          <div class="bench-row" style="margin-bottom:0">
+            <div style="display:flex;justify-content:space-between;font-size:0.82rem">
+              <span>Headless VM / CPU-WASM Fallback</span>
+              <strong class="mono" style="color:var(--rose)">3–8 FPS</strong>
+            </div>
+            <div class="bench-bar-bg"><div class="bench-bar-fill" style="width:14%;background:var(--rose)"></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- 8. LIMITATIONS & MODERNIZATION ROADMAP                              -->
+    <!-- =================================================================== -->
+    <section id="roadmap">
+      <div class="sec-head">
+        <div>
+          <span class="sec-tag">Section 10 • Production Upgrade Path</span>
+          <h2 class="sec-title">Limitations &amp; Modernization Roadmap</h2>
+          <p class="sec-desc">Transitioning from legacy ml5.js v0.x + 2018 PoseNet to modern 3D-aware, temporally stabilized Web ML pipelines.</p>
+        </div>
+      </div>
+
+      <div class="roadmap-grid">
+        <div class="road-card">
+          <div class="mono" style="font-size:0.72rem;color:var(--cyan)">01 • POSE MODEL</div>
+          <h3 style="font-size:0.98rem;color:#fff">Next-Gen Backbone</h3>
+          <div class="road-old"><strong>Legacy:</strong> PoseNet (17 keypoints, 2D only, ml5 v0.x)</div>
+          <div class="road-new"><strong>Modern:</strong> <code>ml5.bodyPose()</code> with MoveNet or 33-point 3D BlazePose (Z-depth)</div>
+        </div>
+        <div class="road-card">
+          <div class="mono" style="font-size:0.72rem;color:var(--cyan)">02 • STABILIZATION</div>
+          <h3 style="font-size:0.98rem;color:#fff">Temporal Filtering</h3>
+          <div class="road-old"><strong>Legacy:</strong> Raw per-frame coordinates causing visible skeleton jitter</div>
+          <div class="road-new"><strong>Modern:</strong> Exponential Moving Average (EMA) or One-Euro Filter</div>
+        </div>
+        <div class="road-card">
+          <div class="mono" style="font-size:0.72rem;color:var(--cyan)">03 • UX MIRRORING</div>
+          <h3 style="font-size:0.98rem;color:#fff">Intuitive Mirror Mode</h3>
+          <div class="road-old"><strong>Legacy:</strong> Unflipped raw webcam coordinates (security camera feel)</div>
+          <div class="road-new"><strong>Modern:</strong> Canvas <code>scale(-1, 1)</code> + <code>flipHorizontal: true</code></div>
+        </div>
+        <div class="road-card">
+          <div class="mono" style="font-size:0.72rem;color:var(--cyan)">04 • INTERACTIVITY</div>
+          <h3 style="font-size:0.98rem;color:#fff">Dynamic Controls</h3>
+          <div class="road-old"><strong>Legacy:</strong> Hardcoded 0.2 confidence threshold &amp; fixed 800×500 canvas</div>
+          <div class="road-new"><strong>Modern:</strong> Responsive canvas + live sliders, form coach &amp; camera toggle</div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <div class="container">
+      Technical Project Showcase for <strong>campusx-official/posenet-demo-ml5js</strong> • 100% Self-Contained HTML5, CSS &amp; WebGL/Canvas Simulation
+    </div>
+  </footer>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <!-- =================================================================== -->
+  <!-- JAVASCRIPT ENGINE (ZERO EXTERNAL DEPENDENCIES FOR DEFAULT LOAD)     -->
+  <!-- =================================================================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* -------------------------------------------------------------------
+         1. MS COCO 17-KEYPOINT METADATA & SKELETON TOPOLOGY
+         ------------------------------------------------------------------- */
+      const COCO_PARTS = [
+        { idx: 0,  name: 'nose',          seg: 'Head / Face',  group: 'head',  role: 'Primary root node for multi-pose tree expansion; tracks head translation.' },
+        { idx: 1,  name: 'leftEye',       seg: 'Head / Face',  group: 'head',  role: 'Computes inter-pupillary distance (scale proxy) & head roll angle.' },
+        { idx: 2,  name: 'rightEye',      seg: 'Head / Face',  group: 'head',  role: 'Paired with leftEye for AR face filter alignment & scale.' },
+        { idx: 3,  name: 'leftEar',       seg: 'Head / Face',  group: 'head',  role: 'Indicates yaw rotation (left/right head turn) when confidence drops.' },
+        { idx: 4,  name: 'rightEar',      seg: 'Head / Face',  group: 'head',  role: 'Paired with leftEar to estimate head orientation.' },
+        { idx: 5,  name: 'leftShoulder',  seg: 'Upper Torso',  group: 'torso', role: 'Clavicle anchor; connects to rightShoulder, leftElbow & leftHip.' },
+        { idx: 6,  name: 'rightShoulder', seg: 'Upper Torso',  group: 'torso', role: 'Clavicle anchor; tracks upper torso symmetry & posture.' },
+        { idx: 7,  name: 'leftElbow',     seg: 'Upper Limbs',  group: 'arms',  role: 'Vertex for left arm flexion/extension angle (atan2).' },
+        { idx: 8,  name: 'rightElbow',    seg: 'Upper Limbs',  group: 'arms',  role: 'Vertex for right arm flexion/extension angle (atan2).' },
+        { idx: 9,  name: 'leftWrist',     seg: 'Upper Limbs',  group: 'arms',  role: 'Terminal upper-limb effector for curls, presses & gesture controls.' },
+        { idx: 10, name: 'rightWrist',    seg: 'Upper Limbs',  group: 'arms',  role: 'Terminal upper-limb effector; tracks overhead lockout symmetry.' },
+        { idx: 11, name: 'leftHip',       seg: 'Pelvis / Core',group: 'torso', role: 'Pelvic girdle anchor; key vertex for core alignment & hip hinge.' },
+        { idx: 12, name: 'rightHip',      seg: 'Pelvis / Core',group: 'torso', role: 'Pelvic girdle anchor; tracks lateral hip tilt & squat depth.' },
+        { idx: 13, name: 'leftKnee',      seg: 'Lower Limbs',  group: 'legs',  role: 'Vertex for squat/lunge flexion & high-knee drive tracking.' },
+        { idx: 14, name: 'rightKnee',     seg: 'Lower Limbs',  group: 'legs',  role: 'Vertex for lower-limb flexion & stride symmetry.' },
+        { idx: 15, name: 'leftAnkle',     seg: 'Lower Limbs',  group: 'legs',  role: 'Terminal lower-limb node; establishes stance width & ground contact.' },
+        { idx: 16, name: 'rightAnkle',    seg: 'Lower Limbs',  group: 'legs',  role: 'Terminal lower-limb node; tracks stride cadence & plank base.' }
+      ];
+
+      const SKELETON_EDGES = [
+        [0,1],[0,2],[1,3],[2,4],
+        [5,6],[5,11],[6,12],[11,12],
+        [5,7],[7,9],[6,8],[8,10],
+        [11,13],[13,15],[12,14],[14,16]
+      ];
+
+      const WORKOUT_META = {
+        bicep: {
+          name: 'Bicep Curl', muscles: 'Biceps • Brachialis', repLabel: 'Bicep Curl Reps',
+          focus: 'Tracking elbow stability against torso ribs & full forearm flexion (45°–165°).',
+          angles: 'Elbow Flexion: 45°–165° | Upper Arm Drift: < 10% torso width',
+          steps: ['Stand tall with shoulders back and elbows pinned to your ribs.', 'Curl wrists smoothly toward shoulders without swinging upper arms.', 'Lower under control to full extension (~160°).'],
+          mistakes: ['Swinging elbows forward to use momentum.', 'Half-repping without extending elbows at the bottom.']
+        },
+        squat: {
+          name: 'Bodyweight Squat', muscles: 'Quads • Glutes • Core', repLabel: 'Squat Reps',
+          focus: 'Monitoring knee flexion depth (~90°–110°) and upright torso angle.',
+          angles: 'Knee Flexion: 85°–175° | Torso Lean: < 30°',
+          steps: ['Stand shoulder-width apart with chest proud and core braced.', 'Hinge hips back and bend knees until thighs reach parallel.', 'Drive through mid-foot to stand back up fully.'],
+          mistakes: ['Shallow depth (stopping above 125° knee angle).', 'Excessive forward torso lean rounding the lower back.']
+        },
+        pushup: {
+          name: 'Push-Up', muscles: 'Pectorals • Triceps • Core', repLabel: 'Push-Up Reps',
+          focus: 'Monitoring rigid Shoulder–Hip–Ankle plank line (165°–180°) and elbow press depth.',
+          angles: 'Core Line: 165°–180° | Elbow Depth: 75°–170°',
+          steps: ['Place wrists directly beneath shoulders in a rigid high plank.', 'Lower chest smoothly until elbows reach ~80°.', 'Press explosively back to full lockout while keeping hips level.'],
+          mistakes: ['Hip sagging (< 158° core line) straining the lower back.', 'Stopping halfway without full chest descent.']
+        },
+        pullup: {
+          name: 'Pull-Up', muscles: 'Lats • Biceps • Upper Back', repLabel: 'Pull-Up Reps',
+          focus: 'Monitoring bilateral shoulder symmetry and chin-over-bar vertical clearance.',
+          angles: 'Peak Elbow Flexion: < 65° | Shoulder Symmetry: < 12px delta',
+          steps: ['Grip overhead bar slightly wider than shoulder-width in dead hang.', 'Pull shoulder blades down and drive elbows toward ribs.', 'Clear chin above the bar plane before lowering smoothly.'],
+          mistakes: ['Uneven shoulder pull favoring one side.', 'Partial range of motion without clearing the bar.']
+        },
+        ohp: {
+          name: 'Overhead Press', muscles: 'Deltoids • Triceps • Core', repLabel: 'Press Reps',
+          focus: 'Tracking symmetrical overhead wrist lockout and vertical bar path.',
+          angles: 'Lockout Elbow: > 160° | Wrist Level Delta: < 14px',
+          steps: ['Start with wrists stacked over elbows at shoulder height.', 'Press vertically overhead until elbows lock out symmetrically.', 'Keep ribs tucked and avoid leaning backward.'],
+          mistakes: ['Asymmetric pressing (one arm lagging behind).', 'Incomplete overhead lockout.']
+        },
+        lunge: {
+          name: 'Forward Lunge', muscles: 'Quads • Glutes • Hamstrings', repLabel: 'Lunge Reps',
+          focus: 'Ensuring front knee stays stacked over ankle with tall vertical torso.',
+          angles: 'Front Knee: ~90° | Knee-Ankle Alignment: Stacked',
+          steps: ['Step forward into a wide split stance with torso upright.', 'Lower back knee toward floor until front knee bends to ~90°.', 'Keep front knee stacked over ankle and push back up.'],
+          mistakes: ['Front knee shooting far past toes.', 'Leaning torso heavily over the front thigh.']
+        },
+        rdl: {
+          name: 'Romanian Deadlift', muscles: 'Hamstrings • Glutes • Erectors', repLabel: 'RDL Reps',
+          focus: 'Monitoring hip hinge angle while preserving a soft knee bend (150°–175°).',
+          angles: 'Hip Hinge: 95°–175° | Soft Knee Lock: 150°–175°',
+          steps: ['Maintain a soft bend in knees (155°–170°) and neutral spine.', 'Push hips straight back while sliding wrists down thighs.', 'Squeeze glutes to return to upright standing posture.'],
+          mistakes: ['Squatting the weight by bending knees too deeply.', 'Rounding the upper back instead of hinging at the hips.']
+        },
+        jack: {
+          name: 'Jumping Jack', muscles: 'Deltoids • Calves • Cardio', repLabel: 'Jack Reps',
+          focus: 'Tracking full overhead arm sweep and wide stance abduction.',
+          angles: 'Overhead Sweep: Wrists above Head | Wide Stance Jump',
+          steps: ['Jump feet wider than shoulder-width while sweeping arms overhead.', 'Touch hands near the top with elbows mostly extended.', 'Return smoothly to standing with arms at sides.'],
+          mistakes: ['Half arm raises (wrists never rising above shoulders).', 'Narrow foot hop with minimal abduction.']
+        },
+        climber: {
+          name: 'Mountain Climbers', muscles: 'Core • Hip Flexors • Shoulders', repLabel: 'Knee Drives',
+          focus: 'Keeping hips low in a flat plank while driving alternating knees rapidly.',
+          angles: 'Plank Line: 160°–180° | Active Knee Drive: < 95°',
+          steps: ['Hold a strong high plank with wrists stacked under shoulders.', 'Drive one knee rapidly toward chest while keeping hips low.', 'Alternate legs rhythmically without piking hips up.'],
+          mistakes: ['Piking hips high into the air instead of staying in plank.', 'Short, shallow knee tucks.']
+        },
+        jogging: {
+          name: 'Jogging', muscles: 'Hamstrings • Calves • Cardio', repLabel: 'Strides',
+          focus: 'Tracking upright running posture, 90° elbow arm swing, and live SPM cadence.',
+          angles: 'Elbow Swing: 75°–115° | Torso Upright: > 75°',
+          steps: ['Maintain a tall posture with a slight forward lean from ankles.', 'Keep elbows bent near 90° and swing arms opposite to legs.', 'Land softly beneath your center of mass at steady cadence.'],
+          mistakes: ['Slouching torso forward excessively.', 'Dropping hands low with straight arms.']
+        },
+        highknees: {
+          name: 'High Knees', muscles: 'Hip Flexors • Quads • Cardio', repLabel: 'Knee Strikes',
+          focus: 'Driving alternating knees to hip height while keeping torso upright.',
+          angles: 'Peak Knee Height: >= Hip Level | Upright Torso',
+          steps: ['Run in place on the balls of your feet with tall posture.', 'Drive each knee up to or above hip height.', 'Pump opposing arms briskly at 90° elbow flexion.'],
+          mistakes: ['Knees staying too low below hip level.', 'Leaning backward to compensate for low lift.']
+        },
+        plank: {
+          name: 'Plank Hold', muscles: 'Core • Glutes • Shoulders', repLabel: 'Hold Time (s)',
+          focus: 'Holding a neutral 168°–180° Shoulder–Hip–Ankle isometric alignment.',
+          angles: 'Core Alignment (Sh–Hip–Ank): 168°–180°',
+          steps: ['Stack shoulders directly over wrists.', 'Squeeze glutes and brace abs to form a straight line head-to-heel.', 'Breathe steadily without letting hips sag or pike.'],
+          mistakes: ['Hip sagging (< 158°) causing lower back arch.', 'Piking hips too high into an inverted V.']
+        },
+        bridge: {
+          name: 'Glute Bridge', muscles: 'Glutes • Hamstrings • Core', repLabel: 'Bridge Reps',
+          focus: 'Tracking full hip extension into a straight Shoulder–Hip–Knee line.',
+          angles: 'Top Hip Extension: 165°–180°',
+          steps: ['Lie supine with knees bent (~90°) and heels planted flat.', 'Drive through heels to lift hips until shoulders, hips, and knees align.', 'Pause at top glute squeeze before lowering slowly.'],
+          mistakes: ['Incomplete hip lift stopping well below lockout.', 'Feet positioned too far from glutes.']
+        },
+        warrior: {
+          name: 'Yoga Warrior II', muscles: 'Quads • Core • Shoulders', repLabel: 'Hold Time (s)',
+          focus: 'Holding horizontal arm alignment and centered torso over wide lunge stance.',
+          angles: 'Front Knee: 95°–130° | Arm Level Delta: < 14px',
+          steps: ['Take a wide stance with front knee bent and back leg straight.', 'Extend both arms horizontally at shoulder height.', 'Keep torso centered vertically over hips.'],
+          mistakes: ['Dropping the back arm below shoulder level.', 'Leaning torso forward over the front knee.']
+        },
+        tree: {
+          name: 'Tree Pose', muscles: 'Core • Ankles • Balance', repLabel: 'Hold Time (s)',
+          focus: 'Maintaining level pelvic alignment and straight standing knee.',
+          angles: 'Standing Knee: > 165° | Hip Level Delta: < 12px',
+          steps: ['Root down through one straight standing leg.', 'Place opposite foot against inner calf/thigh with knee open.', 'Keep hips level and raise arms overhead.'],
+          mistakes: ['Tilting hips sideways off-balance.', 'Collapsing the standing knee.']
+        },
+        downdog: {
+          name: 'Downward Dog', muscles: 'Hamstrings • Shoulders • Spine', repLabel: 'Hold Time (s)',
+          focus: 'Forming a clean inverted-V pike angle (70°–105°) with pressed-back shoulders.',
+          angles: 'Inverted-V Pike (Sh–Hip–Ank): 70°–105°',
+          steps: ['Press hands firmly into the mat and lift hips high into an inverted V.', 'Lengthen spine so wrists, shoulders, and hips form a straight diagonal.', 'Press heels gently toward the floor with straight knees.'],
+          mistakes: ['Hunching shoulders forward over wrists.', 'Bending knees excessively.']
+        },
+        drag: {
+          name: 'Interactive Drag Lab', muscles: 'All 17 MS COCO Keypoints', repLabel: 'Sandbox Mode',
+          focus: 'Manual biomechanical testing — drag any joint to trigger real-time form rules.',
+          angles: 'Evaluated live against selected exercise ruleset',
+          steps: ['Click or touch and drag any of the 17 joints on the canvas.', 'Choose a target exercise from the Rules dropdown.', 'Observe live angle arcs, fault highlights, and AI coaching tips.'],
+          mistakes: ['Drag hips down in Push-Up/Plank rules to trigger Hip Sag alerts!']
+        }
+      };
+
+      /* -------------------------------------------------------------------
+         2. UTILITY HELPERS
+         ------------------------------------------------------------------- */
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+      }
+
+      function calculateJointAngle(A, B, C) {
+        const rad = Math.atan2(C.y - B.y, C.x - B.x) - Math.atan2(A.y - B.y, A.x - B.x);
+        let deg = Math.abs((rad * 180) / Math.PI);
+        if (deg > 180) deg = 360 - deg;
+        return deg;
+      }
+
+      function getRegionColor(idx) {
+        if (idx <= 4) return '#22d3ee';
+        if (idx === 5 || idx === 6 || idx === 11 || idx === 12) return '#818cf8';
+        if (idx >= 7 && idx <= 10) return '#10b981';
+        return '#f472b6';
+      }
+
+      /* -------------------------------------------------------------------
+         3. STUDIO STATE & PROCEDURAL 17-WORKOUT GENERATOR
+         ------------------------------------------------------------------- */
+      const W = 760, H = 480;
+      const canvas = document.getElementById('poseCanvas');
+      const ctx = canvas.getContext('2d');
+      const webcamVideo = document.getElementById('webcamVideo');
+
+      const state = {
+        mode: 'sim',
+        preset: 'bicep',
+        dragRule: 'bicep',
+        camRule: 'bicep',
+        formMistake: false,
+        renderStyle: 'cyber',
+        playing: true,
+        confThreshold: 0.20,
+        showGhost: true,
+        mirror: false,
+        arGlasses: false,
+        jitter: false,
+        ema: true,
+        voice: false,
+        lastVoice: 0,
+        simTime: 0,
+        lastFrame: performance.now(),
+        fps: 60,
+        repCount: 0,
+        cleanReps: 0,
+        holdSec: 0,
+        lastSign: 1,
+        hoveredIdx: -1,
+        lockedIdx: -1,
+        draggingIdx: -1,
+        monFilter: 'all',
+        smoothedKP: null,
+        prevKP: null,
+        dragKP: null,
+        liveKP: null,
+        trails: { 9: [], 10: [], 15: [], 16: [] },
+        camActive: false,
+        poseNet: null
+      };
+
+      function getBasePose() {
+        return [
+          { x: 0.50, y: 0.16, score: 0.99 }, { x: 0.525, y: 0.14, score: 0.98 }, { x: 0.475, y: 0.14, score: 0.98 },
+          { x: 0.55, y: 0.16, score: 0.89 }, { x: 0.45, y: 0.16, score: 0.89 },
+          { x: 0.59, y: 0.28, score: 0.97 }, { x: 0.41, y: 0.28, score: 0.97 },
+          { x: 0.65, y: 0.43, score: 0.95 }, { x: 0.35, y: 0.43, score: 0.95 },
+          { x: 0.68, y: 0.57, score: 0.93 }, { x: 0.32, y: 0.57, score: 0.93 },
+          { x: 0.56, y: 0.54, score: 0.96 }, { x: 0.44, y: 0.54, score: 0.96 },
+          { x: 0.58, y: 0.74, score: 0.94 }, { x: 0.42, y: 0.74, score: 0.94 },
+          { x: 0.59, y: 0.92, score: 0.88 }, { x: 0.41, y: 0.92, score: 0.88 }
+        ];
+      }
+
+      function computeSimPose(t, preset, mistake) {
+        if (preset === 'drag') {
+          if (!state.dragKP) state.dragKP = getBasePose().map(p => ({ x: p.x * W, y: p.y * H, score: p.score }));
+          return state.dragKP.map(p => ({ ...p }));
+        }
+        const kp = getBasePose();
+        const s = (Math.sin(t * 2.4) + 1) / 2;
+
+        if (preset === 'bicep') {
+          const curl = 0.25 + s * (mistake ? 1.35 : 2.15);
+          const swing = mistake ? 0.11 * s + 0.06 : 0;
+          kp[7] = { x: 0.62 + swing, y: 0.44 - swing * 0.4, score: 0.96 };
+          kp[9] = { x: kp[7].x + Math.sin(curl) * 0.04 - Math.cos(curl) * 0.03, y: kp[7].y + Math.cos(curl) * 0.16, score: 0.95 };
+          kp[8] = { x: 0.38 - swing, y: 0.44 - swing * 0.4, score: 0.96 };
+          kp[10] = { x: kp[8].x - Math.sin(curl) * 0.04 + Math.cos(curl) * 0.03, y: kp[8].y + Math.cos(curl) * 0.16, score: 0.95 };
+        } else if (preset === 'squat') {
+          const depth = mistake ? s * 0.42 : s;
+          const fy = 0.88, ax = 0.48;
+          const kx = ax + 0.06 + depth * 0.07, ky = fy - 0.22 + depth * 0.03;
+          const hx = kx - 0.06 - depth * 0.13, hy = ky - 0.22 + depth * 0.17;
+          const lean = mistake ? 0.17 : 0.05;
+          const sx = hx + lean + depth * 0.06, sy = hy - 0.24 + (mistake ? 0.06 : 0);
+          const headX = sx + 0.02, headY = sy - 0.10;
+          kp[0] = { x: headX + 0.025, y: headY, score: 0.98 };
+          kp[1] = { x: headX + 0.015, y: headY - 0.014, score: 0.96 }; kp[2] = { x: headX + 0.01, y: headY - 0.016, score: 0.86 };
+          kp[3] = { x: headX - 0.012, y: headY - 0.01, score: 0.92 }; kp[4] = { x: headX - 0.018, y: headY - 0.012, score: 0.82 };
+          kp[5] = { x: sx, y: sy, score: 0.98 }; kp[6] = { x: sx - 0.012, y: sy - 0.008, score: 0.88 };
+          kp[7] = { x: sx + 0.11, y: sy + 0.04, score: 0.96 }; kp[8] = { x: sx + 0.095, y: sy + 0.035, score: 0.86 };
+          kp[9] = { x: sx + 0.21, y: sy + 0.02, score: 0.95 }; kp[10] = { x: sx + 0.195, y: sy + 0.015, score: 0.85 };
+          kp[11] = { x: hx, y: hy, score: 0.98 }; kp[12] = { x: hx - 0.012, y: hy - 0.008, score: 0.88 };
+          kp[13] = { x: kx, y: ky, score: 0.97 }; kp[14] = { x: kx - 0.012, y: ky - 0.006, score: 0.87 };
+          kp[15] = { x: ax, y: fy, score: 0.96 }; kp[16] = { x: ax - 0.012, y: fy - 0.005, score: 0.86 };
+        } else if (preset === 'pushup') {
+          const fy = 0.82, depth = (Math.sin(t * 2.2) + 1) / 2;
+          const ax = 0.18, ay = fy - 0.02;
+          const ang = -0.34 + depth * (mistake ? 0.14 : 0.25);
+          const sx = ax + Math.cos(ang) * 0.56, sy = ay + Math.sin(ang) * 0.56;
+          const sag = mistake ? 0.11 : 0;
+          const hx = ax + Math.cos(ang) * 0.34, hy = ay + Math.sin(ang) * 0.34 - 0.01 + sag;
+          const kx = ax + Math.cos(ang) * 0.18, ky = ay + Math.sin(ang) * 0.18 + sag * 0.5;
+          const headX = ax + Math.cos(ang) * 0.66, headY = ay + Math.sin(ang) * 0.66 - 0.01;
+          const wx = 0.74, wy = fy;
+          const ex = (sx + wx) / 2 - 0.02 - depth * (mistake ? 0.04 : 0.09);
+          const ey = (sy + wy) / 2 - depth * 0.03;
+          kp[0] = { x: headX + 0.025, y: headY + 0.01, score: 0.97 };
+          kp[1] = { x: headX + 0.015, y: headY - 0.012, score: 0.95 }; kp[2] = { x: headX + 0.01, y: headY - 0.015, score: 0.84 };
+          kp[3] = { x: headX - 0.015, y: headY - 0.015, score: 0.92 }; kp[4] = { x: headX - 0.02, y: headY - 0.018, score: 0.80 };
+          kp[5] = { x: sx, y: sy, score: 0.98 }; kp[6] = { x: sx - 0.012, y: sy - 0.01, score: 0.88 };
+          kp[7] = { x: ex, y: ey, score: 0.97 }; kp[8] = { x: ex - 0.015, y: ey - 0.01, score: 0.86 };
+          kp[9] = { x: wx, y: wy, score: 0.98 }; kp[10] = { x: wx - 0.015, y: wy - 0.006, score: 0.90 };
+          kp[11] = { x: hx, y: hy, score: 0.97 }; kp[12] = { x: hx - 0.01, y: hy - 0.008, score: 0.87 };
+          kp[13] = { x: kx, y: ky, score: 0.96 }; kp[14] = { x: kx - 0.01, y: ky - 0.006, score: 0.86 };
+          kp[15] = { x: ax, y: ay, score: 0.95 }; kp[16] = { x: ax - 0.012, y: ay - 0.005, score: 0.85 };
+        } else if (preset === 'pullup') {
+          const by = 0.16, pull = (Math.sin(t * 2.1) + 1) / 2;
+          const lift = pull * (mistake ? 0.10 : 0.22), asym = mistake ? 0.045 : 0;
+          kp[9] = { x: 0.66, y: by, score: 0.98 }; kp[10] = { x: 0.34, y: by, score: 0.98 };
+          const sy = 0.44 - lift;
+          kp[5] = { x: 0.59, y: sy, score: 0.98 }; kp[6] = { x: 0.41, y: sy + asym, score: 0.98 };
+          kp[7] = { x: 0.64 + pull * 0.09, y: (by + sy) / 2 + pull * 0.08, score: 0.96 };
+          kp[8] = { x: 0.36 - pull * 0.09, y: (by + sy + asym) / 2 + pull * 0.08, score: 0.96 };
+          const headY = sy - 0.11;
+          kp[0] = { x: 0.50, y: headY, score: 0.99 };
+          kp[1] = { x: 0.522, y: headY - 0.018, score: 0.97 }; kp[2] = { x: 0.478, y: headY - 0.018, score: 0.97 };
+          kp[3] = { x: 0.545, y: headY, score: 0.90 }; kp[4] = { x: 0.455, y: headY, score: 0.90 };
+          const hy = sy + 0.23;
+          kp[11] = { x: 0.555, y: hy, score: 0.96 }; kp[12] = { x: 0.445, y: hy, score: 0.96 };
+          kp[13] = { x: 0.56, y: hy + 0.17, score: 0.94 }; kp[14] = { x: 0.44, y: hy + 0.17, score: 0.94 };
+          kp[15] = { x: 0.51, y: hy + 0.29, score: 0.91 }; kp[16] = { x: 0.49, y: hy + 0.30, score: 0.91 };
+        } else if (preset === 'ohp') {
+          const press = (Math.sin(t * 2.3) + 1) / 2, rLag = mistake ? 0.11 : 0;
+          kp[7] = { x: 0.67 - press * 0.06, y: 0.35 - press * 0.15, score: 0.96 };
+          kp[9] = { x: 0.65 - press * 0.05, y: 0.22 - press * 0.18, score: 0.96 };
+          kp[8] = { x: 0.33 + press * 0.06, y: 0.35 - press * 0.15 + rLag * 0.6, score: 0.96 };
+          kp[10] = { x: 0.35 + press * 0.05, y: 0.22 - press * 0.18 + rLag, score: 0.96 };
+        } else if (preset === 'lunge') {
+          const drop = (Math.sin(t * 2.2) + 1) / 2, fy = 0.88;
+          const fAx = 0.66, bAx = 0.28;
+          const fKx = fAx + (mistake ? 0.11 : 0.01), fKy = fy - 0.21 + drop * 0.02;
+          const hx = 0.47, hy = 0.52 + drop * 0.15;
+          const bKx = 0.37, bKy = 0.72 + drop * 0.12;
+          const sx = hx + (mistake ? 0.14 : 0.02), sy = hy - 0.24;
+          const headX = sx + 0.01, headY = sy - 0.10;
+          kp[0] = { x: headX + 0.025, y: headY, score: 0.98 };
+          kp[1] = { x: headX + 0.015, y: headY - 0.014, score: 0.95 }; kp[2] = { x: headX + 0.01, y: headY - 0.016, score: 0.85 };
+          kp[3] = { x: headX - 0.01, y: headY - 0.01, score: 0.91 }; kp[4] = { x: headX - 0.016, y: headY - 0.012, score: 0.80 };
+          kp[5] = { x: sx, y: sy, score: 0.98 }; kp[6] = { x: sx - 0.012, y: sy - 0.008, score: 0.88 };
+          kp[7] = { x: sx - 0.01, y: sy + 0.13, score: 0.96 }; kp[8] = { x: sx - 0.02, y: sy + 0.12, score: 0.86 };
+          kp[9] = { x: hx + 0.02, y: hy, score: 0.95 }; kp[10] = { x: hx + 0.01, y: hy - 0.01, score: 0.85 };
+          kp[11] = { x: hx, y: hy, score: 0.98 }; kp[12] = { x: hx - 0.012, y: hy - 0.008, score: 0.88 };
+          kp[13] = { x: fKx, y: fKy, score: 0.97 }; kp[15] = { x: fAx, y: fy, score: 0.96 };
+          kp[14] = { x: bKx, y: bKy, score: 0.90 }; kp[16] = { x: bAx, y: fy, score: 0.88 };
+        } else if (preset === 'rdl') {
+          const hinge = (Math.sin(t * 2.1) + 1) / 2, fy = 0.88, ax = 0.46;
+          const kx = ax + 0.03 + (mistake ? hinge * 0.11 : 0.02), ky = fy - 0.22 + (mistake ? hinge * 0.06 : 0);
+          const hx = kx - 0.04 - hinge * 0.14, hy = ky - 0.22 + hinge * 0.04;
+          const tang = -Math.PI / 2 + hinge * 1.15;
+          const sx = hx + Math.cos(tang) * 0.26, sy = hy + Math.sin(tang) * 0.26 + (mistake ? 0.08 * hinge : 0);
+          const headX = sx + Math.cos(tang) * 0.09, headY = sy + Math.sin(tang) * 0.09;
+          kp[0] = { x: headX + 0.02, y: headY + 0.01, score: 0.97 };
+          kp[1] = { x: headX + 0.01, y: headY - 0.01, score: 0.94 }; kp[2] = { x: headX + 0.005, y: headY - 0.012, score: 0.84 };
+          kp[3] = { x: headX - 0.01, y: headY - 0.01, score: 0.90 }; kp[4] = { x: headX - 0.015, y: headY - 0.012, score: 0.80 };
+          kp[5] = { x: sx, y: sy, score: 0.98 }; kp[6] = { x: sx - 0.012, y: sy - 0.008, score: 0.88 };
+          kp[7] = { x: sx + 0.01, y: sy + 0.13, score: 0.96 }; kp[8] = { x: sx, y: sy + 0.125, score: 0.86 };
+          kp[9] = { x: sx + 0.02, y: sy + 0.26, score: 0.96 }; kp[10] = { x: sx + 0.01, y: sy + 0.255, score: 0.86 };
+          kp[11] = { x: hx, y: hy, score: 0.98 }; kp[12] = { x: hx - 0.012, y: hy - 0.008, score: 0.88 };
+          kp[13] = { x: kx, y: ky, score: 0.97 }; kp[14] = { x: kx - 0.012, y: ky - 0.006, score: 0.87 };
+          kp[15] = { x: ax, y: fy, score: 0.96 }; kp[16] = { x: ax - 0.012, y: fy - 0.005, score: 0.86 };
+        } else if (preset === 'jack') {
+          const armAng = -Math.PI * 0.42 + s * Math.PI * (mistake ? 0.35 : 0.85);
+          kp[7].x = kp[5].x + Math.cos(armAng) * 0.12; kp[7].y = kp[5].y - Math.sin(armAng) * 0.14;
+          kp[9].x = kp[7].x + Math.cos(armAng + 0.15) * 0.11; kp[9].y = kp[7].y - Math.sin(armAng + 0.15) * 0.13;
+          kp[8].x = kp[6].x - Math.cos(armAng) * 0.12; kp[8].y = kp[6].y - Math.sin(armAng) * 0.14;
+          kp[10].x = kp[8].x - Math.cos(armAng + 0.15) * 0.11; kp[10].y = kp[8].y - Math.sin(armAng + 0.15) * 0.13;
+          const spread = s * (mistake ? 0.04 : 0.12);
+          kp[13].x += spread * 0.5; kp[15].x += spread;
+          kp[14].x -= spread * 0.5; kp[16].x -= spread;
+          const hop = Math.sin(s * Math.PI) * 0.03;
+          kp.forEach(p => (p.y -= hop));
+        } else if (preset === 'climber') {
+          const fy = 0.82, ph = t * 4.8;
+          const lD = (Math.sin(ph) + 1) / 2, rD = (Math.sin(ph + Math.PI) + 1) / 2;
+          const sx = 0.68, sy = 0.45, pike = mistake ? -0.14 : 0;
+          const hx = 0.44, hy = 0.52 + pike + Math.sin(ph * 2) * 0.01;
+          const headX = 0.77, headY = 0.40;
+          kp[0] = { x: headX + 0.02, y: headY + 0.01, score: 0.97 };
+          kp[1] = { x: headX + 0.01, y: headY - 0.01, score: 0.95 }; kp[2] = { x: headX + 0.005, y: headY - 0.012, score: 0.84 };
+          kp[3] = { x: headX - 0.015, y: headY - 0.012, score: 0.91 }; kp[4] = { x: headX - 0.02, y: headY - 0.015, score: 0.79 };
+          kp[5] = { x: sx, y: sy, score: 0.98 }; kp[6] = { x: sx - 0.015, y: sy - 0.01, score: 0.88 };
+          kp[7] = { x: 0.70, y: 0.64, score: 0.97 }; kp[8] = { x: 0.685, y: 0.635, score: 0.87 };
+          kp[9] = { x: 0.71, y: fy, score: 0.98 }; kp[10] = { x: 0.695, y: fy - 0.006, score: 0.90 };
+          kp[11] = { x: hx, y: hy, score: 0.97 }; kp[12] = { x: hx - 0.012, y: hy - 0.008, score: 0.88 };
+          kp[13] = { x: 0.30 + lD * 0.25, y: 0.68 - lD * 0.07, score: 0.96 };
+          kp[15] = { x: 0.16 + lD * 0.26, y: fy - 0.02 - Math.sin(lD * Math.PI) * 0.04, score: 0.94 };
+          kp[14] = { x: 0.29 + rD * 0.25, y: 0.67 - rD * 0.07, score: 0.88 };
+          kp[16] = { x: 0.15 + rD * 0.26, y: fy - 0.025 - Math.sin(rD * Math.PI) * 0.04, score: 0.86 };
+        } else if (preset === 'jogging') {
+          const ph = t * 5.8, bounce = Math.abs(Math.sin(ph)) * 0.032;
+          const leanX = mistake ? 0.14 : 0.04;
+          const hx = 0.48, hy = 0.50 - bounce;
+          const sx = hx + leanX, sy = 0.28 - bounce + (mistake ? 0.05 : 0);
+          const headX = sx + 0.02, headY = sy - 0.11;
+          kp[0] = { x: headX + 0.028, y: headY, score: 0.98 };
+          kp[1] = { x: headX + 0.015, y: headY - 0.015, score: 0.96 }; kp[2] = { x: headX + 0.01, y: headY - 0.017, score: 0.85 };
+          kp[3] = { x: headX - 0.012, y: headY - 0.008, score: 0.92 }; kp[4] = { x: headX - 0.018, y: headY - 0.01, score: 0.80 };
+          kp[5] = { x: sx, y: sy, score: 0.98 }; kp[6] = { x: sx - 0.014, y: sy - 0.008, score: 0.88 };
+          kp[11] = { x: hx, y: hy, score: 0.98 }; kp[12] = { x: hx - 0.012, y: hy - 0.006, score: 0.88 };
+          const lT = Math.sin(ph) * 0.65, rT = Math.sin(ph + Math.PI) * 0.65;
+          const lK = 0.18 + Math.max(0, -Math.cos(ph)) * 1.15, rK = 0.18 + Math.max(0, -Math.cos(ph + Math.PI)) * 1.15;
+          kp[13] = { x: hx + Math.sin(lT) * 0.17, y: hy + Math.cos(lT) * 0.17, score: 0.97 };
+          kp[15] = { x: kp[13].x + Math.sin(lT - lK) * 0.18, y: kp[13].y + Math.cos(lT - lK) * 0.18, score: 0.95 };
+          kp[14] = { x: kp[12].x + Math.sin(rT) * 0.17, y: kp[12].y + Math.cos(rT) * 0.17, score: 0.88 };
+          kp[16] = { x: kp[14].x + Math.sin(rT - rK) * 0.18, y: kp[14].y + Math.cos(rT - rK) * 0.18, score: 0.86 };
+          const lA = -Math.sin(ph) * 0.65, rA = -Math.sin(ph + Math.PI) * 0.65, fb = mistake ? 0.25 : 1.35;
+          kp[7] = { x: sx + Math.sin(lA) * 0.13, y: sy + Math.cos(lA) * 0.13, score: 0.97 };
+          kp[9] = { x: kp[7].x + Math.sin(lA + fb) * 0.12, y: kp[7].y + Math.cos(lA + fb) * 0.12, score: 0.95 };
+          kp[8] = { x: kp[6].x + Math.sin(rA) * 0.13, y: kp[6].y + Math.cos(rA) * 0.13, score: 0.88 };
+          kp[10] = { x: kp[8].x + Math.sin(rA + fb) * 0.12, y: kp[8].y + Math.cos(rA + fb) * 0.12, score: 0.86 };
+        } else if (preset === 'highknees') {
+          const ph = t * 6.2;
+          const lL = Math.max(0, Math.sin(ph)) * (mistake ? 0.35 : 1.0);
+          const rL = Math.max(0, Math.sin(ph + Math.PI)) * (mistake ? 0.35 : 1.0);
+          const hx = 0.48, hy = 0.50, sx = hx + (mistake ? -0.07 : 0.02), sy = 0.27;
+          kp[0] = { x: sx + 0.025, y: 0.16, score: 0.98 };
+          kp[1] = { x: sx + 0.015, y: 0.145, score: 0.96 }; kp[2] = { x: sx + 0.01, y: 0.142, score: 0.85 };
+          kp[3] = { x: sx - 0.01, y: 0.155, score: 0.91 }; kp[4] = { x: sx - 0.015, y: 0.152, score: 0.80 };
+          kp[5] = { x: sx, y: sy, score: 0.98 }; kp[6] = { x: sx - 0.012, y: sy - 0.008, score: 0.88 };
+          kp[11] = { x: hx, y: hy, score: 0.98 }; kp[12] = { x: hx - 0.012, y: hy - 0.006, score: 0.88 };
+          kp[13] = { x: hx + lL * 0.17, y: 0.69 - lL * 0.22, score: 0.97 };
+          kp[15] = { x: kp[13].x - lL * 0.02, y: kp[13].y + 0.18, score: 0.95 };
+          kp[14] = { x: hx + rL * 0.17, y: 0.69 - rL * 0.22, score: 0.88 };
+          kp[16] = { x: kp[14].x - rL * 0.02, y: kp[14].y + 0.18, score: 0.86 };
+          kp[7] = { x: sx + (rL - 0.4) * 0.09, y: sy + 0.13, score: 0.96 };
+          kp[9] = { x: kp[7].x + 0.11, y: kp[7].y - 0.04, score: 0.95 };
+          kp[8] = { x: sx + (lL - 0.4) * 0.09, y: sy + 0.13, score: 0.86 };
+          kp[10] = { x: kp[8].x + 0.11, y: kp[8].y - 0.04, score: 0.85 };
+        } else if (preset === 'plank') {
+          const fy = 0.82, br = Math.sin(t * 2.0) * 0.006, sag = mistake ? 0.12 : 0;
+          kp[15] = { x: 0.16, y: fy - 0.02, score: 0.95 }; kp[16] = { x: 0.15, y: fy - 0.025, score: 0.86 };
+          kp[13] = { x: 0.32, y: 0.72 + sag * 0.5, score: 0.96 }; kp[14] = { x: 0.31, y: 0.715 + sag * 0.5, score: 0.86 };
+          kp[11] = { x: 0.48, y: 0.62 + sag + br, score: 0.97 }; kp[12] = { x: 0.47, y: 0.615 + sag + br, score: 0.88 };
+          kp[5] = { x: 0.70, y: 0.52 + br, score: 0.98 }; kp[6] = { x: 0.69, y: 0.515 + br, score: 0.88 };
+          kp[7] = { x: 0.71, y: 0.67, score: 0.97 }; kp[8] = { x: 0.70, y: 0.665, score: 0.87 };
+          kp[9] = { x: 0.72, y: fy, score: 0.98 }; kp[10] = { x: 0.71, y: fy - 0.006, score: 0.90 };
+          kp[0] = { x: 0.81, y: 0.48 + br, score: 0.97 };
+          kp[1] = { x: 0.80, y: 0.465 + br, score: 0.95 }; kp[2] = { x: 0.795, y: 0.462 + br, score: 0.84 };
+          kp[3] = { x: 0.775, y: 0.465 + br, score: 0.91 }; kp[4] = { x: 0.77, y: 0.462 + br, score: 0.79 };
+        } else if (preset === 'bridge') {
+          const fy = 0.84, lift = (Math.sin(t * 2.2) + 1) / 2;
+          const hy = fy - 0.04 - lift * (mistake ? 0.07 : 0.17);
+          kp[0] = { x: 0.20, y: fy - 0.06, score: 0.97 };
+          kp[1] = { x: 0.21, y: fy - 0.08, score: 0.95 }; kp[2] = { x: 0.215, y: fy - 0.082, score: 0.85 };
+          kp[3] = { x: 0.23, y: fy - 0.055, score: 0.90 }; kp[4] = { x: 0.235, y: fy - 0.058, score: 0.80 };
+          kp[5] = { x: 0.30, y: fy - 0.03, score: 0.98 }; kp[6] = { x: 0.29, y: fy - 0.035, score: 0.88 };
+          kp[7] = { x: 0.42, y: fy - 0.02, score: 0.96 }; kp[8] = { x: 0.41, y: fy - 0.025, score: 0.86 };
+          kp[9] = { x: 0.54, y: fy - 0.01, score: 0.96 }; kp[10] = { x: 0.53, y: fy - 0.015, score: 0.86 };
+          kp[11] = { x: 0.52, y: hy, score: 0.98 }; kp[12] = { x: 0.51, y: hy - 0.008, score: 0.88 };
+          kp[13] = { x: 0.68, y: fy - 0.23, score: 0.97 }; kp[14] = { x: 0.67, y: fy - 0.235, score: 0.87 };
+          kp[15] = { x: 0.72, y: fy, score: 0.96 }; kp[16] = { x: 0.71, y: fy - 0.005, score: 0.86 };
+        } else if (preset === 'warrior') {
+          const br = Math.sin(t * 1.5) * 0.008, lean = mistake ? 0.11 : 0, drop = mistake ? 0.10 : 0;
+          kp[0].x = 0.50 + lean; kp[0].y = 0.22 + br;
+          kp[1].x = 0.525 + lean; kp[1].y = 0.20 + br; kp[2].x = 0.475 + lean; kp[2].y = 0.20 + br;
+          kp[3].x = 0.55 + lean; kp[3].y = 0.22 + br; kp[4].x = 0.45 + lean; kp[4].y = 0.22 + br;
+          kp[5] = { x: 0.57 + lean, y: 0.33 + br, score: 0.97 }; kp[6] = { x: 0.43 + lean, y: 0.33 + br, score: 0.97 };
+          kp[7] = { x: 0.70 + lean, y: 0.33 + br, score: 0.95 }; kp[9] = { x: 0.83 + lean, y: 0.33 + br, score: 0.93 };
+          kp[8] = { x: 0.30 + lean, y: 0.33 + drop * 0.5 + br, score: 0.95 }; kp[10] = { x: 0.17 + lean, y: 0.33 + drop + br, score: 0.93 };
+          kp[11] = { x: 0.56, y: 0.56, score: 0.96 }; kp[12] = { x: 0.44, y: 0.56, score: 0.96 };
+          kp[13] = { x: 0.70, y: 0.71, score: 0.94 }; kp[15] = { x: 0.72, y: 0.91, score: 0.88 };
+          kp[14] = { x: 0.35, y: 0.74, score: 0.94 }; kp[16] = { x: 0.26, y: 0.91, score: 0.88 };
+        } else if (preset === 'tree') {
+          const sway = Math.sin(t * 1.4) * 0.008, tilt = mistake ? 0.07 : 0;
+          kp[0].x = 0.50 + sway; kp[0].y = 0.19;
+          kp[5] = { x: 0.58 + sway, y: 0.31, score: 0.97 }; kp[6] = { x: 0.42 + sway, y: 0.31 + tilt * 0.5, score: 0.97 };
+          kp[7] = { x: 0.62 + sway, y: 0.20, score: 0.96 }; kp[9] = { x: 0.53 + sway, y: 0.09, score: 0.95 };
+          kp[8] = { x: 0.38 + sway, y: 0.20, score: 0.96 }; kp[10] = { x: 0.47 + sway, y: 0.09, score: 0.95 };
+          kp[11] = { x: 0.55, y: 0.55 - tilt * 0.5, score: 0.97 }; kp[12] = { x: 0.45, y: 0.55 + tilt, score: 0.97 };
+          kp[13] = { x: 0.52 + (mistake ? 0.07 : 0), y: 0.74, score: 0.96 }; kp[15] = { x: 0.50, y: 0.92, score: 0.94 };
+          kp[14] = { x: 0.33, y: 0.66, score: 0.95 }; kp[16] = { x: 0.49, y: 0.73, score: 0.92 };
+        } else if (preset === 'downdog') {
+          const fy = 0.84, hunch = mistake ? 0.13 : 0;
+          kp[9] = { x: 0.76, y: fy, score: 0.98 }; kp[10] = { x: 0.75, y: fy - 0.005, score: 0.90 };
+          kp[7] = { x: 0.69 + hunch * 0.3, y: 0.69, score: 0.97 }; kp[8] = { x: 0.68 + hunch * 0.3, y: 0.685, score: 0.88 };
+          kp[5] = { x: 0.61 + hunch, y: 0.54 - hunch * 0.4, score: 0.98 }; kp[6] = { x: 0.60 + hunch, y: 0.535 - hunch * 0.4, score: 0.88 };
+          kp[0] = { x: 0.62 + hunch, y: 0.63, score: 0.95 };
+          kp[1] = { x: 0.61 + hunch, y: 0.61, score: 0.92 }; kp[2] = { x: 0.605 + hunch, y: 0.61, score: 0.82 };
+          kp[3] = { x: 0.59 + hunch, y: 0.59, score: 0.88 }; kp[4] = { x: 0.585 + hunch, y: 0.59, score: 0.78 };
+          kp[11] = { x: 0.46, y: 0.36 + hunch * 0.5, score: 0.98 }; kp[12] = { x: 0.45, y: 0.355 + hunch * 0.5, score: 0.88 };
+          kp[13] = { x: 0.34, y: 0.60, score: 0.96 }; kp[14] = { x: 0.33, y: 0.595, score: 0.87 };
+          kp[15] = { x: 0.22, y: fy, score: 0.95 }; kp[16] = { x: 0.21, y: fy - 0.005, score: 0.86 };
+        }
+        return kp.map(p => ({ x: p.x * W, y: p.y * H, score: p.score }));
+      }
+
+      /* -------------------------------------------------------------------
+         4. REAL-TIME AI FORM EVALUATOR
+         ------------------------------------------------------------------- */
+      function evaluateForm(kp, angles, rule) {
+        const checks = [];
+        const faultJoints = new Set();
+        const arrows = [];
+        let tip = '';
+
+        const add = (label, live, target, status, msg, joints, arrow) => {
+          checks.push({ label, live, target, status });
+          if (status !== 'pass') {
+            (joints || []).forEach(j => faultJoints.add(j));
+            if (!tip) tip = msg;
+            if (arrow) arrows.push(arrow);
+          }
+        };
+
+        if (rule === 'pushup' || rule === 'plank') {
+          const core = angles.core || 175;
+          const ok = core >= 162;
+          add('Core / Hip Alignment', Math.round(core) + '°', '165°–180°', ok ? 'pass' : 'fail',
+            `Hips are sagging (${Math.round(core)}°). Brace your core and lift your pelvis into a straight line.`,
+            [11, 12, 5, 15], ok ? null : { x: kp[11].x, y: kp[11].y, dx: 0, dy: -38, label: '↑ LIFT HIPS' });
+          add('Elbow Support Range', Math.round(angles.lElbow || 165) + '°', rule === 'plank' ? '> 155°' : '75°–170°', 'pass');
+          const stack = Math.abs(kp[5].x - kp[9].x) < W * 0.14;
+          add('Wrist-Shoulder Stack', stack ? 'Stacked' : 'Offset', 'Aligned', stack ? 'pass' : 'warn', 'Stack shoulders directly over wrists.', [5, 9]);
+        } else if (rule === 'squat') {
+          const lean = Math.abs(kp[5].x - kp[11].x) / Math.max(1, Math.abs(kp[5].y - kp[11].y));
+          const okLean = lean < 0.58;
+          add('Torso Uprightness', okLean ? 'Upright' : 'Leaning', '< 30° lean', okLean ? 'pass' : 'fail',
+            'Excessive forward torso lean! Lift your chest and sit back into your heels.',
+            [5, 6, 11], okLean ? null : { x: kp[5].x, y: kp[5].y, dx: -28, dy: -28, label: '↑ CHEST UP' });
+          const shallow = state.formMistake && state.mode === 'sim';
+          add('Squat Depth (Knee)', Math.round(angles.lKnee || 170) + '°', '< 115° bottom', shallow ? 'warn' : 'pass',
+            'Squat deeper until your thighs reach parallel.', [11, 13],
+            shallow ? { x: kp[11].x, y: kp[11].y, dx: 0, dy: 36, label: '↓ SQUAT DEEPER' } : null);
+        } else if (rule === 'bicep') {
+          const drift = Math.abs(kp[7].x - kp[5].x) / W;
+          const ok = drift < 0.085;
+          add('Elbow Stability', ok ? 'Pinned' : 'Swinging', 'Locked to ribs', ok ? 'pass' : 'fail',
+            'Elbows are swinging forward! Pin upper arms to your ribs to isolate biceps.',
+            [7, 8, 5, 6], ok ? null : { x: kp[7].x, y: kp[7].y, dx: -34, dy: 0, label: '← TUCK ELBOWS' });
+          add('Elbow Flexion Arc', Math.round(angles.lElbow || 0) + '°', '45°–165°', 'pass');
+        } else if (rule === 'pullup') {
+          const sym = Math.abs(kp[5].y - kp[6].y);
+          const ok = sym < H * 0.032;
+          add('Shoulder Symmetry', Math.round(sym) + 'px', '< 14px', ok ? 'pass' : 'fail',
+            'Uneven shoulder pull! Engage both lats symmetrically toward the bar.',
+            [5, 6, 8], ok ? null : { x: kp[6].x, y: kp[6].y, dx: 0, dy: -34, label: '↑ LEVEL SHOULDER' });
+          add('Elbow Pull Angle', Math.round(angles.lElbow || 0) + '°', '45°–170°', 'pass');
+        } else if (rule === 'ohp') {
+          const sym = Math.abs(kp[9].y - kp[10].y);
+          const ok = sym < H * 0.045;
+          add('Overhead Symmetry', Math.round(sym) + 'px', 'Level wrists', ok ? 'pass' : 'fail',
+            'Right arm is lagging! Press both arms evenly to symmetrical lockout.',
+            [8, 10], ok ? null : { x: kp[10].x, y: kp[10].y, dx: 0, dy: -34, label: '↑ PRESS EVENLY' });
+          add('Left Elbow Lockout', Math.round(angles.lElbow || 0) + '°', '85°–175°', 'pass');
+        } else if (rule === 'lunge') {
+          const past = kp[13].x - kp[15].x;
+          const ok = past < W * 0.055;
+          add('Front Knee Alignment', ok ? 'Stacked' : 'Past Toes', 'Over Ankle', ok ? 'pass' : 'fail',
+            'Front knee is drifting past toes! Step slightly longer and drop back knee straight down.',
+            [13, 15], ok ? null : { x: kp[13].x, y: kp[13].y, dx: -34, dy: 0, label: '← KNEE BACK' });
+          const lean = Math.abs(kp[5].x - kp[11].x) / W;
+          add('Torso Verticality', lean < 0.08 ? 'Tall' : 'Leaning', 'Upright', lean < 0.08 ? 'pass' : 'warn', 'Keep torso tall.', [5, 11]);
+        } else if (rule === 'rdl') {
+          const knee = angles.lKnee || 165;
+          const ok = knee >= 145;
+          add('Soft Knee Lock', Math.round(knee) + '°', '150°–175°', ok ? 'pass' : 'fail',
+            'Too much knee bend! Push hips straight back instead of squatting the deadlift.',
+            [13, 14, 11], ok ? null : { x: kp[11].x, y: kp[11].y, dx: -36, dy: -10, label: '← HINGE HIPS' });
+          add('Hip Hinge Angle', Math.round(angles.core || 0) + '°', '95°–175°', 'pass');
+        } else if (rule === 'climber') {
+          const core = angles.core || 170;
+          const ok = core >= 152;
+          add('Plank Hip Height', Math.round(core) + '°', '160°–180°', ok ? 'pass' : 'fail',
+            'Hips are piking too high! Lower pelvis into a flat high plank while driving knees.',
+            [11, 12], ok ? null : { x: kp[11].x, y: kp[11].y, dx: 0, dy: 34, label: '↓ LOWER HIPS' });
+          add('Wrist Anchor', 'Locked', 'Under Shoulders', 'pass');
+        } else if (rule === 'jogging') {
+          const lean = (kp[5].x - kp[11].x) / W;
+          const ok = lean < 0.095;
+          add('Running Posture', ok ? 'Tall' : 'Slouched', 'Slight lean', ok ? 'pass' : 'fail',
+            'Torso is slouching forward! Run tall with relaxed shoulders and 90° elbows.',
+            [5, 7, 9], ok ? null : { x: kp[5].x, y: kp[5].y, dx: -26, dy: -26, label: '↑ STAND TALL' });
+          const elb = angles.lElbow || 95;
+          add('Arm Swing Angle', Math.round(elb) + '°', '75°–115°', elb <= 125 ? 'pass' : 'warn', 'Bend elbows closer to 90°.', [7, 9]);
+        } else if (rule === 'highknees') {
+          const low = state.formMistake && state.mode === 'sim';
+          add('Knee Lift Height', low ? 'Below Hip' : 'Hip Level', '>= Hip Height', low ? 'fail' : 'pass',
+            'Drive your knees higher! Aim for hip height on every strike.',
+            [13, 14], low ? { x: kp[13].x, y: kp[13].y, dx: 0, dy: -34, label: '↑ DRIVE KNEE' } : null);
+          add('Torso Posture', low ? 'Leaning' : 'Upright', 'Vertical', low ? 'warn' : 'pass', 'Stay tall.', [5, 11]);
+        } else if (rule === 'jack') {
+          const part = state.formMistake && state.mode === 'sim';
+          add('Overhead Arm Sweep', part ? 'Partial' : 'Full ROM', 'Above Head', part ? 'fail' : 'pass',
+            'Sweep arms all the way overhead on every jump.',
+            [7, 8, 9, 10], part ? { x: kp[9].x, y: kp[9].y, dx: 0, dy: -34, label: '↑ RAISE ARMS' } : null);
+          add('Stance Abduction', part ? 'Narrow' : 'Wide', 'Shoulder+ Width', part ? 'warn' : 'pass', 'Jump feet wider.', [15, 16]);
+        } else if (rule === 'bridge') {
+          const part = state.formMistake && state.mode === 'sim';
+          add('Hip Extension', part ? 'Low Lift' : 'Full Lockout', '165°–180°', part ? 'fail' : 'pass',
+            'Drive through heels and squeeze glutes to lift hips into a straight line.',
+            [11, 12], part ? { x: kp[11].x, y: kp[11].y, dx: 0, dy: -34, label: '↑ DRIVE HIPS UP' } : null);
+        } else if (rule === 'warrior') {
+          const d = Math.abs(kp[9].y - kp[10].y);
+          const ok = d < H * 0.045;
+          add('Arm Horizontal Level', Math.round(d) + 'px', '< 16px', ok ? 'pass' : 'fail',
+            'Back arm is dropping! Lift back wrist to shoulder level and center torso.',
+            [6, 8, 10, 5], ok ? null : { x: kp[10].x, y: kp[10].y, dx: 0, dy: -32, label: '↑ LEVEL ARM' });
+          add('Front Knee Bend', Math.round(angles.lKnee || 0) + '°', '95°–135°', 'pass');
+        } else if (rule === 'tree') {
+          const d = Math.abs(kp[11].y - kp[12].y);
+          const ok = d < H * 0.04;
+          add('Pelvic Level', Math.round(d) + 'px', 'Level Hips', ok ? 'pass' : 'fail',
+            'Hips are tilting sideways! Engage standing glute and level pelvis.',
+            [11, 12, 13], ok ? null : { x: kp[12].x, y: kp[12].y, dx: 0, dy: -32, label: '↑ LEVEL HIPS' });
+          add('Standing Knee', Math.round(angles.lKnee || 175) + '°', '> 165°', (angles.lKnee || 175) > 160 ? 'pass' : 'warn', 'Keep standing leg straight.', [13]);
+        } else if (rule === 'downdog') {
+          const pike = angles.core || 90;
+          const ok = pike <= 108;
+          add('Inverted-V Pike', Math.round(pike) + '°', '70°–105°', ok ? 'pass' : 'fail',
+            'Shoulders hunching forward! Press through palms and push chest back.',
+            [5, 6, 11], ok ? null : { x: kp[5].x, y: kp[5].y, dx: -32, dy: -16, label: '↖ PRESS BACK' });
+        }
+
+        let score = 98;
+        checks.forEach(c => { if (c.status === 'fail') score -= 34; else if (c.status === 'warn') score -= 14; });
+        score = Math.max(35, Math.min(100, score));
+        return { score, checks, faultJoints, arrows, tip };
+      }
+
+      /* -------------------------------------------------------------------
+         5. CANVAS RENDERING (CYBER-ANATOMICAL HUD + PROPS + GHOST + ARROWS)
+         ------------------------------------------------------------------- */
+      function drawEnvironment() {
+        if (state.mode !== 'sim') return;
+        const p = state.preset;
+        if (['pushup', 'climber', 'plank', 'bridge', 'downdog', 'squat', 'lunge', 'rdl'].includes(p)) {
+          const fy = H * (['squat', 'lunge', 'rdl'].includes(p) ? 0.88 : (['bridge', 'downdog'].includes(p) ? 0.84 : 0.82));
+          const g = ctx.createLinearGradient(0, fy, 0, H);
+          g.addColorStop(0, 'rgba(34, 211, 238, 0.22)');
+          g.addColorStop(1, 'rgba(34, 211, 238, 0.02)');
+          ctx.fillStyle = g; ctx.fillRect(0, fy, W, H - fy);
+          ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(0, fy); ctx.lineTo(W, fy); ctx.stroke();
+          ctx.strokeStyle = 'rgba(34, 211, 238, 0.16)'; ctx.lineWidth = 1;
+          for (let i = -6; i <= 6; i++) {
+            ctx.beginPath(); ctx.moveTo(W * 0.5 + i * 55, fy); ctx.lineTo(W * 0.5 + i * 115, H); ctx.stroke();
+          }
+        } else if (p === 'pullup') {
+          const by = H * 0.16;
+          ctx.strokeStyle = 'rgba(34, 211, 238, 0.35)'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.moveTo(W * 0.16, by); ctx.lineTo(W * 0.84, by); ctx.stroke();
+          ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.moveTo(W * 0.16, by); ctx.lineTo(W * 0.84, by); ctx.stroke();
+          ctx.fillStyle = '#22d3ee';
+          ctx.fillRect(W * 0.32, by - 4, W * 0.04, 8);
+          ctx.fillRect(W * 0.64, by - 4, W * 0.04, 8);
+        } else if (p === 'jogging' || p === 'highknees') {
+          const fy = H * 0.86;
+          const g = ctx.createLinearGradient(0, fy, 0, H);
+          g.addColorStop(0, 'rgba(16, 185, 129, 0.22)');
+          g.addColorStop(1, 'rgba(16, 185, 129, 0.02)');
+          ctx.fillStyle = g; ctx.fillRect(0, fy, W, H - fy);
+          ctx.strokeStyle = '#10b981'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(0, fy); ctx.lineTo(W, fy); ctx.stroke();
+          const off = (state.simTime * (p === 'jogging' ? 190 : 80)) % 60;
+          ctx.strokeStyle = 'rgba(16, 185, 129, 0.32)'; ctx.lineWidth = 1.5;
+          for (let x = W + 60 - off; x > -60; x -= 60) {
+            ctx.beginPath(); ctx.moveTo(x, fy); ctx.lineTo(x - 45, H); ctx.stroke();
+          }
+        }
+      }
+
+      function drawLimbCapsule(A, B, color, thick) {
+        const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy);
+        if (len < 1) return;
+        ctx.save();
+        ctx.translate(A.x, A.y);
+        ctx.rotate(Math.atan2(dy, dx));
+        ctx.strokeStyle = color; ctx.globalAlpha = 0.22; ctx.lineWidth = thick * 2.1; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(len, 0); ctx.stroke();
+        ctx.globalAlpha = 0.38; ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, -thick * 0.65); ctx.quadraticCurveTo(len * 0.45, -thick * 0.95, len, -thick * 0.38);
+        ctx.lineTo(len, thick * 0.38); ctx.quadraticCurveTo(len * 0.45, thick * 0.95, 0, thick * 0.65);
+        ctx.closePath(); ctx.fill();
+        ctx.globalAlpha = 0.92; ctx.strokeStyle = color; ctx.lineWidth = Math.max(2.2, thick * 0.45);
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(len, 0); ctx.stroke();
+        ctx.globalAlpha = 0.85; ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.moveTo(4, 0); ctx.lineTo(Math.max(4, len - 4), 0); ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawGhost(ghostKP) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(16, 185, 129, 0.52)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([6, 5]);
+        for (const [a, b] of SKELETON_EDGES) {
+          ctx.beginPath(); ctx.moveTo(ghostKP[a].x, ghostKP[a].y); ctx.lineTo(ghostKP[b].x, ghostKP[b].y); ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ghostKP.forEach(p => {
+          ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(16, 185, 129, 0.7)'; ctx.fill();
+        });
+        ctx.restore();
+      }
+
+      function drawCyberSkeleton(kp, faultJoints) {
+        const th = state.confThreshold;
+
+        // Kinetic Trails
+        [9, 10, 15, 16].forEach(idx => {
+          const tr = state.trails[idx];
+          if (tr.length > 2) {
+            const col = faultJoints.has(idx) ? '#f43f5e' : (idx <= 10 ? '#10b981' : '#f472b6');
+            for (let i = 1; i < tr.length; i++) {
+              ctx.strokeStyle = col; ctx.globalAlpha = (i / tr.length) * 0.45;
+              ctx.lineWidth = (i / tr.length) * 4;
+              ctx.beginPath(); ctx.moveTo(tr[i - 1].x, tr[i - 1].y); ctx.lineTo(tr[i].x, tr[i].y); ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+          }
+        });
+
+        // Torso Armor Mesh + Spine Axis
+        if (kp[5].score >= th && kp[6].score >= th && kp[11].score >= th && kp[12].score >= th) {
+          ctx.save();
+          const fault = faultJoints.has(5) || faultJoints.has(11);
+          const grad = ctx.createLinearGradient(kp[5].x, kp[5].y, kp[11].x, kp[11].y);
+          grad.addColorStop(0, fault ? 'rgba(244, 63, 94, 0.28)' : 'rgba(129, 140, 248, 0.24)');
+          grad.addColorStop(1, fault ? 'rgba(245, 158, 11, 0.16)' : 'rgba(34, 211, 238, 0.14)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(kp[5].x, kp[5].y); ctx.lineTo(kp[6].x, kp[6].y); ctx.lineTo(kp[12].x, kp[12].y); ctx.lineTo(kp[11].x, kp[11].y);
+          ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = fault ? 'rgba(244, 63, 94, 0.85)' : 'rgba(129, 140, 248, 0.65)';
+          ctx.setLineDash([4, 4]); ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo((kp[5].x + kp[6].x) / 2, (kp[5].y + kp[6].y) / 2);
+          ctx.lineTo((kp[11].x + kp[12].x) / 2, (kp[11].y + kp[12].y) / 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Head Visor Halo
+        if (kp[0].score >= th && kp[1].score >= th && kp[2].score >= th) {
+          const earD = (kp[3].score >= th && kp[4].score >= th) ? Math.hypot(kp[3].x - kp[4].x, kp[3].y - kp[4].y) : 34;
+          ctx.save();
+          ctx.strokeStyle = 'rgba(34, 211, 238, 0.45)'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(kp[0].x, kp[0].y - 3, Math.max(18, Math.min(34, earD * 0.65)), 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
+
+        // Tapered Limbs
+        for (const [a, b] of SKELETON_EDGES) {
+          if (kp[a].score < th || kp[b].score < th) continue;
+          let col = '#818cf8', tk = 6;
+          if (faultJoints.has(a) || faultJoints.has(b)) { col = '#f43f5e'; tk = 7.5; }
+          else if (a <= 4 && b <= 4) { col = '#22d3ee'; tk = 3; }
+          else if ((a === 5 && b === 7) || (a === 7 && b === 9) || (a === 6 && b === 8) || (a === 8 && b === 10)) { col = '#10b981'; tk = 6.5; }
+          else if (a >= 11 && b >= 13) { col = '#f472b6'; tk = 7.5; }
+          drawLimbCapsule(kp[a], kp[b], col, tk);
+        }
+
+        // Pulsing Multi-Ring Joint Nodes
+        const pulse = (Math.sin(performance.now() * 0.006) + 1) / 2;
+        kp.forEach((p, idx) => {
+          if (p.score < th) return;
+          const isFault = faultJoints.has(idx);
+          const col = isFault ? '#f43f5e' : getRegionColor(idx);
+          const active = idx === state.draggingIdx || idx === state.hoveredIdx || idx === state.lockedIdx;
+          const r = active ? 8 : ([5,6,7,8,11,12,13,14].includes(idx) ? 6 : 4.5);
+          ctx.beginPath(); ctx.arc(p.x, p.y, r + 3 + pulse * 2.5, 0, Math.PI * 2);
+          ctx.strokeStyle = col; ctx.globalAlpha = (active || isFault) ? 0.9 : 0.35; ctx.lineWidth = (active || isFault) ? 2 : 1.2; ctx.stroke();
+          ctx.globalAlpha = 1;
+          ctx.beginPath(); ctx.arc(p.x, p.y, r + 1.5, 0, Math.PI * 2); ctx.fillStyle = '#060a14'; ctx.fill();
+          ctx.beginPath(); ctx.arc(p.x, p.y, r - 0.5, 0, Math.PI * 2); ctx.fillStyle = active ? '#fbbf24' : col; ctx.fill();
+        });
+      }
+
+      function drawAngleArc(A, B, C, deg, color) {
+        if (!A || !B || !C || deg === null) return;
+        const s = Math.atan2(A.y - B.y, A.x - B.x), e = Math.atan2(C.y - B.y, C.x - B.x);
+        ctx.save();
+        ctx.beginPath(); ctx.arc(B.x, B.y, 20, s, e, false);
+        ctx.strokeStyle = color; ctx.lineWidth = 2.2; ctx.stroke();
+        ctx.fillStyle = 'rgba(6, 10, 20, 0.85)'; ctx.fillRect(B.x + 12, B.y - 20, 38, 16);
+        ctx.fillStyle = color; ctx.font = 'bold 10px monospace';
+        ctx.fillText(Math.round(deg) + '°', B.x + 15, B.y - 8);
+        ctx.restore();
+      }
+
+      function drawArrows(arrows) {
+        const bob = Math.sin(performance.now() * 0.008) * 5;
+        arrows.forEach(a => {
+          const ex = a.x + a.dx + (a.dx !== 0 ? Math.sign(a.dx) * bob : 0);
+          const ey = a.y + a.dy + (a.dy !== 0 ? Math.sign(a.dy) * bob : 0);
+          const ang = Math.atan2(ey - a.y, ex - a.x);
+          ctx.save();
+          ctx.strokeStyle = '#f43f5e'; ctx.fillStyle = '#f43f5e'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(ex, ey); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(ex, ey);
+          ctx.lineTo(ex - 9 * Math.cos(ang - 0.5), ey - 9 * Math.sin(ang - 0.5));
+          ctx.lineTo(ex - 9 * Math.cos(ang + 0.5), ey - 9 * Math.sin(ang + 0.5));
+          ctx.closePath(); ctx.fill();
+
+          ctx.font = 'bold 10px monospace';
+          const tw = ctx.measureText(a.label).width + 14;
+          const px = Math.max(8, Math.min(W - tw - 8, ex - tw / 2));
+          const py = ey + (a.dy < 0 ? -24 : 10);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.94)'; ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 1.2;
+          ctx.fillRect(px, py, tw, 20); ctx.strokeRect(px, py, tw, 20);
+          ctx.fillStyle = '#fda4af'; ctx.fillText(a.label, px + 7, py + 13.5);
+          ctx.restore();
+        });
+      }
+
+      function drawReticle(kp, idx) {
+        if (idx < 0 || !kp[idx] || kp[idx].score < state.confThreshold) return;
+        const p = kp[idx], part = COCO_PARTS[idx];
+        ctx.save();
+        ctx.translate(p.x, p.y); ctx.rotate(performance.now() * 0.002);
+        ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+
+        const bw = 172, bh = 46;
+        const bx = (p.x + 24 + bw > W) ? p.x - bw - 22 : p.x + 22;
+        const by = Math.max(10, p.y - 23);
+        ctx.save();
+        ctx.fillStyle = 'rgba(6, 10, 20, 0.94)'; ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 1.2;
+        ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx, by, bw, bh);
+        ctx.fillStyle = '#22d3ee'; ctx.font = 'bold 11px monospace';
+        ctx.fillText(`#${String(idx).padStart(2,'0')} ${part.name}`, bx + 8, by + 16);
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '10px monospace';
+        ctx.fillText(`(${Math.round(p.x)}, ${Math.round(p.y)}) • ${Math.round(p.score * 100)}%`, bx + 8, by + 33);
+        ctx.restore();
+      }
+
+      function drawARGlasses(kp) {
+        const l = kp[1], r = kp[2];
+        if (!l || !r || l.score < state.confThreshold || r.score < state.confThreshold) return;
+        const dx = l.x - r.x, dy = l.y - r.y, d = Math.hypot(dx, dy);
+        const fw = Math.max(d * 2.3, 28), lw = fw * 0.42, lh = fw * 0.28;
+        ctx.save();
+        ctx.translate((l.x + r.x) / 2, (l.y + r.y) / 2);
+        ctx.rotate(Math.atan2(dy, dx));
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.35)'; ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 2.2;
+        ctx.fillRect(-fw * 0.5, -lh * 0.5, lw, lh); ctx.strokeRect(-fw * 0.5, -lh * 0.5, lw, lh);
+        ctx.fillRect(fw * 0.5 - lw, -lh * 0.5, lw, lh); ctx.strokeRect(fw * 0.5 - lw, -lh * 0.5, lw, lh);
+        ctx.restore();
+      }
+
+      /* -------------------------------------------------------------------
+         6. TELEMETRY UI UPDATERS (COACH, MONITOR, GUIDE)
+         ------------------------------------------------------------------- */
+      let monRows = [];
+      function initMonitor() {
+        const list = document.getElementById('monitor-list');
+        list.innerHTML = '';
+        monRows = [];
+        COCO_PARTS.forEach(part => {
+          const col = getRegionColor(part.idx);
+          const card = document.createElement('div');
+          card.className = 'kp-card';
+          card.dataset.group = part.group;
+          card.innerHTML = `
+            <div class="kp-top">
+              <div style="display:flex;align-items:center;gap:7px">
+                <span style="width:8px;height:8px;border-radius:50%;background:${col}"></span>
+                <span class="mono" style="font-size:0.72rem;color:var(--text-dim)">#${String(part.idx).padStart(2,'0')}</span>
+                <strong class="mono" style="font-size:0.8rem;color:#fff">${part.name}</strong>
+              </div>
+              <span class="cp-badge pass mon-state">TRACKING</span>
+            </div>
+            <div class="kp-role">${part.role}</div>
+            <div class="kp-meta">
+              <span class="mon-xy">(0, 0)</span>
+              <span class="mon-pct" style="color:${col}">95%</span>
+            </div>
+          `;
+          card.addEventListener('mouseenter', () => { state.hoveredIdx = part.idx; });
+          card.addEventListener('mouseleave', () => { if (state.hoveredIdx === part.idx) state.hoveredIdx = -1; });
+          card.addEventListener('click', () => {
+            state.lockedIdx = (state.lockedIdx === part.idx) ? -1 : part.idx;
+            monRows.forEach((r, i) => r.el.classList.toggle('locked', i === state.lockedIdx));
+          });
+          list.appendChild(card);
+          monRows.push({
+            el: card,
+            stateEl: card.querySelector('.mon-state'),
+            xyEl: card.querySelector('.mon-xy'),
+            pctEl: card.querySelector('.mon-pct')
+          });
+        });
+      }
+
+      function updateGuide(key) {
+        const m = WORKOUT_META[key] || WORKOUT_META.bicep;
+        document.getElementById('hud-workout-pill').textContent = m.name;
+        document.getElementById('coach-workout-title').textContent = m.name;
+        document.getElementById('coach-muscles').textContent = m.muscles;
+        document.getElementById('rep-label').textContent = m.repLabel;
+        document.getElementById('monitor-focus-note').textContent = m.focus;
+        document.getElementById('guide-muscles').textContent = m.muscles;
+        document.getElementById('guide-angles').textContent = m.angles;
+        document.getElementById('guide-steps').innerHTML = m.steps.map(s => `<li>${s}</li>`).join('');
+        document.getElementById('guide-mistakes').innerHTML = m.mistakes.map(s => `<li>${s}</li>`).join('');
+      }
+
+      let uiTick = 0;
+      function updateTelemetryUI(kp, angles, ev) {
+        uiTick++;
+        if (uiTick % 4 !== 0) return;
+
+        // Gauges
+        const setG = (vId, bId, a) => {
+          document.getElementById(vId).textContent = a !== null ? Math.round(a) + '°' : '--°';
+          document.getElementById(bId).style.width = a !== null ? Math.min(100, (a / 180) * 100) + '%' : '0%';
+        };
+        setG('ang-le', 'bar-le', angles.lElbow);
+        setG('ang-re', 'bar-re', angles.rElbow);
+        setG('ang-lk', 'bar-lk', angles.lKnee);
+        setG('ang-rk', 'bar-rk', angles.rKnee);
+        setG('ang-core', 'bar-core', angles.core);
+
+        // Form Score & Banner
+        const good = ev.score >= 85, warn = ev.score >= 68 && ev.score < 85;
+        const col = good ? '#10b981' : (warn ? '#f59e0b' : '#f43f5e');
+        const label = good ? 'OPTIMAL FORM' : (warn ? 'MINOR DRIFT' : 'CORRECTION NEEDED');
+
+        document.getElementById('hud-form-score').textContent = ev.score + '%';
+        document.getElementById('hud-form-score').style.color = col;
+        document.getElementById('hud-form-dot').style.background = col;
+        document.getElementById('hud-form-status').textContent = label;
+        document.getElementById('hud-form-status').style.color = good ? '#a7f3d0' : (warn ? '#fde68a' : '#fecdd3');
+
+        const arc = document.getElementById('coach-ring-arc');
+        arc.setAttribute('stroke', col);
+        arc.setAttribute('stroke-dashoffset', (163.36 * (1 - ev.score / 100)).toFixed(1));
+        document.getElementById('coach-score-text').textContent = ev.score + '%';
+
+        const badge = document.getElementById('coach-status-badge');
+        badge.textContent = label;
+        badge.className = 'cp-badge ' + (good ? 'pass' : (warn ? 'warn' : 'fail'));
+
+        const banner = document.getElementById('coach-banner');
+        if (good) {
+          banner.className = 'coach-banner';
+          banner.innerHTML = '<strong>✓ Optimal Execution!</strong> All biomechanical checkpoints are within target range.';
+        } else {
+          banner.className = 'coach-banner ' + (warn ? 'warn' : 'fail');
+          banner.innerHTML = `<strong>⚠ Form Correction:</strong> ${ev.tip}`;
+          if (state.voice && 'speechSynthesis' in window && performance.now() - state.lastVoice > 4500) {
+            state.lastVoice = performance.now();
+            try {
+              window.speechSynthesis.cancel();
+              window.speechSynthesis.speak(new SpeechSynthesisUtterance(ev.tip));
+            } catch (e) {}
+          }
+        }
+
+        document.getElementById('coach-checkpoints').innerHTML = ev.checks.map(c => `
+          <div class="cp-item">
+            <div>
+              <div style="font-weight:700;color:#fff">${c.label}</div>
+              <div class="mono" style="font-size:0.7rem;color:var(--text-muted)">Live: <span style="color:#fff">${c.live}</span> • Target: ${c.target}</div>
+            </div>
+            <span class="cp-badge ${c.status}">${c.status === 'pass' ? '✓ PASS' : (c.status === 'warn' ? '! WARN' : '✗ FIX')}</span>
+          </div>
+        `).join('');
+
+        // Monitor 17 Keypoints
+        kp.forEach((p, idx) => {
+          const r = monRows[idx];
+          if (!r) return;
+          const filt = p.score < state.confThreshold;
+          r.el.classList.toggle('dimmed', filt);
+          r.xyEl.textContent = `(${Math.round(p.x)}, ${Math.round(p.y)})`;
+          r.pctEl.textContent = Math.round(p.score * 100) + '%';
+          let st = 'STABILIZING', cls = 'pass';
+          if (filt) { st = 'FILTERED'; cls = 'fail'; }
+          else if (ev.faultJoints.has(idx)) { st = 'MISALIGNED'; cls = 'fail'; }
+          else {
+            const vel = state.prevKP ? Math.hypot(p.x - state.prevKP[idx].x, p.y - state.prevKP[idx].y) : 0;
+            if (vel > 1.8) { st = 'DRIVING'; cls = 'pass'; }
+            else if (vel > 0.5) { st = 'FLEXING'; cls = 'warn'; }
+          }
+          r.stateEl.textContent = st;
+          r.stateEl.className = 'cp-badge mon-state ' + cls;
+        });
+      }
+
+      /* -------------------------------------------------------------------
+         7. MAIN 60 FPS ANIMATION LOOP
+         ------------------------------------------------------------------- */
+      function processKP(raw) {
+        const noisy = raw.map(p => (state.mode === 'sim' && state.jitter)
+          ? { x: p.x + (Math.random() - 0.5) * 14, y: p.y + (Math.random() - 0.5) * 14, score: p.score }
+          : { ...p });
+        if (!state.ema || !state.smoothedKP || state.preset === 'drag') {
+          state.prevKP = state.smoothedKP ? state.smoothedKP.map(p => ({ ...p })) : noisy.map(p => ({ ...p }));
+          state.smoothedKP = noisy.map(p => ({ ...p }));
+          return state.smoothedKP;
+        }
+        state.prevKP = state.smoothedKP.map(p => ({ ...p }));
+        const a = 0.30;
+        state.smoothedKP = noisy.map((p, i) => {
+          const pr = state.smoothedKP[i] || p;
+          return { x: pr.x * (1 - a) + p.x * a, y: pr.y * (1 - a) + p.y * a, score: p.score };
+        });
+        return state.smoothedKP;
+      }
+
+      function loop(now) {
+        const dt = Math.min((now - state.lastFrame) / 1000, 0.1);
+        state.lastFrame = now;
+        if (dt > 0) {
+          state.fps = Math.round(state.fps * 0.9 + (1 / dt) * 0.1);
+          document.getElementById('hud-fps').textContent = state.fps;
+        }
+
+        ctx.clearRect(0, 0, W, H);
+        if (state.mode === 'cam' && state.camActive && webcamVideo.readyState >= 2) {
+          ctx.save();
+          if (state.mirror) { ctx.translate(W, 0); ctx.scale(-1, 1); }
+          ctx.drawImage(webcamVideo, 0, 0, W, H);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = '#050912';
+          ctx.fillRect(0, 0, W, H);
+          ctx.strokeStyle = 'rgba(34, 211, 238, 0.06)'; ctx.lineWidth = 1;
+          for (let x = 0; x < W; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+          for (let y = 0; y < H; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+          drawEnvironment();
+        }
+
+        let rawKP = null;
+        const activeRule = state.mode === 'cam' ? state.camRule : (state.preset === 'drag' ? state.dragRule : state.preset);
+        if (state.mode === 'sim') {
+          if (state.playing) state.simTime += dt;
+          rawKP = computeSimPose(state.simTime, state.preset, state.formMistake);
+        } else if (state.liveKP) {
+          const vw = webcamVideo.videoWidth || 640, vh = webcamVideo.videoHeight || 480;
+          rawKP = state.liveKP.map(p => ({ x: (p.position.x / vw) * W, y: (p.position.y / vh) * H, score: p.score }));
+        }
+
+        if (rawKP) {
+          const kp = processKP(rawKP);
+          const th = state.confThreshold;
+          document.getElementById('hud-kp-count').textContent = kp.filter(p => p.score >= th).length;
+
+          if (state.playing && !['drag', 'plank', 'warrior', 'tree', 'downdog'].includes(state.preset)) {
+            [9, 10, 15, 16].forEach(idx => {
+              if (kp[idx].score >= th) {
+                state.trails[idx].push({ x: kp[idx].x, y: kp[idx].y });
+                if (state.trails[idx].length > 12) state.trails[idx].shift();
+              }
+            });
+          } else {
+            [9, 10, 15, 16].forEach(idx => { state.trails[idx] = []; });
+          }
+
+          const angles = {
+            lElbow: (kp[5].score >= th && kp[7].score >= th && kp[9].score >= th) ? calculateJointAngle(kp[5], kp[7], kp[9]) : null,
+            rElbow: (kp[6].score >= th && kp[8].score >= th && kp[10].score >= th) ? calculateJointAngle(kp[6], kp[8], kp[10]) : null,
+            lKnee:  (kp[11].score >= th && kp[13].score >= th && kp[15].score >= th) ? calculateJointAngle(kp[11], kp[13], kp[15]) : null,
+            rKnee:  (kp[12].score >= th && kp[14].score >= th && kp[16].score >= th) ? calculateJointAngle(kp[12], kp[14], kp[16]) : null,
+            core:   (kp[5].score >= th && kp[11].score >= th && kp[15].score >= th) ? calculateJointAngle(kp[5], kp[11], kp[15]) : null
+          };
+
+          const ev = evaluateForm(kp, angles, activeRule);
+
+          ctx.save();
+          if (state.mirror) { ctx.translate(W, 0); ctx.scale(-1, 1); }
+
+          if (state.showGhost && ev.score < 85 && state.mode === 'sim' && state.preset !== 'drag') {
+            drawGhost(computeSimPose(state.simTime, state.preset, false));
+          }
+
+          if (state.renderStyle === 'cyber') {
+            drawCyberSkeleton(kp, ev.faultJoints);
+          } else {
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4;
+            for (const [a, b] of SKELETON_EDGES) {
+              if (kp[a].score >= th && kp[b].score >= th) {
+                ctx.beginPath(); ctx.moveTo(kp[a].x, kp[a].y); ctx.lineTo(kp[b].x, kp[b].y); ctx.stroke();
+              }
+            }
+            kp.forEach(p => {
+              if (p.score < th) return;
+              ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI * 2); ctx.fillStyle = '#ff0000'; ctx.fill();
+            });
+          }
+
+          if (state.arGlasses) drawARGlasses(kp);
+          if (angles.lElbow !== null) drawAngleArc(kp[5], kp[7], kp[9], angles.lElbow, '#22d3ee');
+          if (angles.lKnee !== null)  drawAngleArc(kp[11], kp[13], kp[15], angles.lKnee, '#f472b6');
+          if (angles.core !== null && ['pushup', 'plank', 'climber', 'downdog', 'rdl'].includes(activeRule)) {
+            drawAngleArc(kp[5], kp[11], kp[15], angles.core, '#818cf8');
+          }
+          if (ev.arrows.length > 0) drawArrows(ev.arrows);
+          const focusIdx = state.lockedIdx !== -1 ? state.lockedIdx : state.hoveredIdx;
+          if (focusIdx !== -1) drawReticle(kp, focusIdx);
+          ctx.restore();
+
+          // Rep / Hold / Cadence HUD
+          const p = state.preset;
+          document.getElementById('hud-cadence-pill').classList.toggle('hidden', p !== 'jogging' && p !== 'highknees');
+          if (p === 'drag') {
+            document.getElementById('rep-hud').classList.add('hidden');
+          } else if (['plank', 'warrior', 'tree', 'downdog'].includes(p)) {
+            document.getElementById('rep-hud').classList.remove('hidden');
+            if (state.playing) state.holdSec += dt;
+            document.getElementById('rep-count').textContent = Math.floor(state.holdSec) + 's';
+            document.getElementById('rep-sub').textContent = ev.score >= 85 ? 'clean' : 'fix';
+            document.getElementById('rep-phase').textContent = 'HOLDING';
+          } else {
+            document.getElementById('rep-hud').classList.remove('hidden');
+            const freq = p === 'jogging' ? 5.8 : (p === 'highknees' ? 6.2 : (p === 'climber' ? 4.8 : 2.3));
+            const sign = Math.sin(state.simTime * freq) >= 0 ? 1 : -1;
+            if (sign !== state.lastSign) {
+              state.lastSign = sign;
+              if (['climber', 'jogging', 'highknees'].includes(p) || sign > 0) {
+                state.repCount++;
+                if (ev.score >= 85) state.cleanReps++;
+                document.getElementById('rep-count').textContent = state.repCount;
+                document.getElementById('rep-sub').textContent = `(${state.cleanReps} clean)`;
+              }
+              document.getElementById('rep-phase').textContent = p === 'climber' ? (sign > 0 ? 'L-DRIVE' : 'R-DRIVE') : (sign > 0 ? 'CONCENTRIC' : 'ECCENTRIC');
+            }
+          }
+
+          updateTelemetryUI(kp, angles, ev);
+        }
+
+        requestAnimationFrame(loop);
+      }
+
+      /* -------------------------------------------------------------------
+         8. CANVAS POINTER INTERACTION (DRAG LAB & RETICLE LOCK)
+         ------------------------------------------------------------------- */
+      function getCanvasPt(e) {
+        const rect = canvas.getBoundingClientRect();
+        const cx = e.touches ? e.touches[0].clientX : e.clientX;
+        const cy = e.touches ? e.touches[0].clientY : e.clientY;
+        let x = ((cx - rect.left) / rect.width) * W;
+        const y = ((cy - rect.top) / rect.height) * H;
+        if (state.mirror) x = W - x;
+        return { x, y };
+      }
+
+      function onDown(e) {
+        const pt = getCanvasPt(e);
+        const list = (state.preset === 'drag' && state.dragKP) ? state.dragKP : state.smoothedKP;
+        if (!list) return;
+        let best = -1, minD = 26;
+        list.forEach((p, i) => { const d = Math.hypot(p.x - pt.x, p.y - pt.y); if (d < minD) { minD = d; best = i; } });
+        if (best !== -1) {
+          if (state.mode === 'sim' && state.preset === 'drag') {
+            state.draggingIdx = best;
+            if (e.cancelable) e.preventDefault();
+          } else {
+            state.lockedIdx = (state.lockedIdx === best) ? -1 : best;
+            monRows.forEach((r, i) => r.el.classList.toggle('locked', i === state.lockedIdx));
+          }
+        }
+      }
+
+      function onMove(e) {
+        if (state.draggingIdx !== -1 && state.dragKP) {
+          const pt = getCanvasPt(e);
+          state.dragKP[state.draggingIdx].x = Math.max(10, Math.min(W - 10, pt.x));
+          state.dragKP[state.draggingIdx].y = Math.max(10, Math.min(H - 10, pt.y));
+          if (e.cancelable) e.preventDefault();
+        }
+      }
+
+      canvas.addEventListener('mousedown', onDown);
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', () => { state.draggingIdx = -1; });
+      canvas.addEventListener('touchstart', onDown, { passive: false });
+      window.addEventListener('touchmove', onMove, { passive: false });
+      window.addEventListener('touchend', () => { state.draggingIdx = -1; });
+
+      /* -------------------------------------------------------------------
+         9. LIVE WEBCAM + ON-DEMAND ml5.js LOADER
+         ------------------------------------------------------------------- */
+      async function enableWebcam() {
+        const status = document.getElementById('cam-status');
+        try {
+          status.textContent = 'Requesting camera permission...';
+          const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+          webcamVideo.srcObject = stream;
+          await webcamVideo.play();
+          state.camActive = true;
+          status.textContent = 'Loading ml5.js PoseNet...';
+          if (!window.ml5) {
+            await new Promise((res, rej) => {
+              const s = document.createElement('script');
+              s.src = 'https://unpkg.com/ml5@0.12.2/dist/ml5.min.js';
+              s.onload = res;
+              s.onerror = () => rej(new Error('ml5.js CDN blocked by browser shields'));
+              document.head.appendChild(s);
+            });
+          }
+          state.poseNet = window.ml5.poseNet(webcamVideo, () => {
+            status.textContent = 'PoseNet Ready (WebGL)';
+            status.style.color = '#10b981';
+            showToast('Live ml5.js PoseNet model loaded!');
+          });
+          state.poseNet.on('pose', results => {
+            if (results && results.length > 0) state.liveKP = results[0].pose.keypoints;
+          });
+        } catch (err) {
+          status.textContent = 'Unavailable: ' + err.message;
+          status.style.color = '#f43f5e';
+          showToast('Camera or ml5.js CDN unavailable — Simulation Mode remains active.');
+        }
+      }
+
+      /* -------------------------------------------------------------------
+         10. ARCHITECTURE INSPECTOR, STRIDE VISUALIZER, COCO SVG & CODE VIEWER
+         ------------------------------------------------------------------- */
+      const PIPE_DATA = [
+        { tag: 'STAGE 01 • HARDWARE STREAM ACQUISITION', title: 'WebRTC Webcam Acquisition via getUserMedia()', desc: 'During p5.js setup(), createCapture(VIDEO) invokes navigator.mediaDevices.getUserMedia(). Raw RGB frames stream at 640×480 into a hidden off-screen HTML5 <video> element with zero server round-trips.' },
+        { tag: 'STAGE 02 • WEBGL SHADER INFERENCE', title: 'PoseNet CNN Execution on Client GPU', desc: 'Calling ml5.poseNet(video, modelReady) fetches the topology JSON and sharded weights. TensorFlow.js compiles convolutional layers into GLSL fragment shaders for parallel GPU execution.' },
+        { tag: 'STAGE 03 • ASYNCHRONOUS EVENT STATE', title: 'Non-Blocking Pose State Array', desc: 'Whenever forward propagation and non-maximum suppression finish, the "pose" event fires and updates the shared poses[] array with 17 keypoints and pre-filtered skeleton edges.' },
+        { tag: 'STAGE 04 • SYNCHRONOUS 60 FPS RENDER', title: 'p5.js Canvas 2D Overlay Loop', desc: 'Independently of ML inference speed, p5.js draw() blits the live video frame at 60 FPS and paints keypoint markers and skeletal lines from the latest poses[] state.' }
+      ];
+
+      function drawStride(S) {
+        const sc = document.getElementById('strideCanvas');
+        const sctx = sc.getContext('2d');
+        const sz = 320;
+        sctx.clearRect(0, 0, sz, sz);
+        sctx.fillStyle = '#050912';
+        sctx.fillRect(0, 0, sz, sz);
+
+        const cells = Math.floor(sz / S);
+        const targetX = 186, targetY = 142;
+        const gx = Math.floor(targetX / S), gy = Math.floor(targetY / S);
+        const cx = gx * S + S / 2, cy = gy * S + S / 2;
+
+        // Sigmoid probability heatmap glow
+        for (let i = 0; i < cells; i++) {
+          for (let j = 0; j < cells; j++) {
+            const d = Math.hypot((j * S + S / 2) - targetX, (i * S + S / 2) - targetY);
+            const prob = Math.exp(-(d * d) / (2 * 44 * 44));
+            if (prob > 0.05) {
+              sctx.fillStyle = `rgba(34, 211, 238, ${(prob * 0.55).toFixed(2)})`;
+              sctx.fillRect(j * S, i * S, S, S);
+            }
+          }
+        }
+
+        // Grid lines
+        sctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+        sctx.lineWidth = 1;
+        for (let k = 0; k <= sz; k += S) {
+          sctx.beginPath(); sctx.moveTo(k, 0); sctx.lineTo(k, sz); sctx.stroke();
+          sctx.beginPath(); sctx.moveTo(0, k); sctx.lineTo(sz, k); sctx.stroke();
+        }
+
+        // Argmax cell center
+        sctx.strokeStyle = '#22d3ee'; sctx.lineWidth = 2;
+        sctx.strokeRect(gx * S, gy * S, S, S);
+        sctx.beginPath(); sctx.arc(cx, cy, 4, 0, Math.PI * 2); sctx.fillStyle = '#22d3ee'; ctx.fill();
+
+        // Short-range offset vector arrow
+        sctx.strokeStyle = '#f59e0b'; sctx.lineWidth = 2.5;
+        sctx.beginPath(); sctx.moveTo(cx, cy); sctx.lineTo(targetX, targetY); ctx.stroke();
+        sctx.beginPath(); sctx.arc(targetX, targetY, 5, 0, Math.PI * 2); sctx.fillStyle = '#10b981'; ctx.fill();
+
+        document.getElementById('stride-stats').textContent =
+          `Grid Size: ${cells}×${cells} cells • Stride S=${S}px • Offset (Δx=${Math.round(targetX - cx)}px, Δy=${Math.round(targetY - cy)}px)`;
+      }
+
+      function initCocoExplorer() {
+        const svg = document.getElementById('cocoSvg');
+        const tbody = document.getElementById('coco-table-body');
+        const pts = getBasePose().map(p => ({ x: p.x * 260, y: p.y * 380 + 10 }));
+
+        let svgHTML = '';
+        for (const [a, b] of SKELETON_EDGES) {
+          svgHTML += `<line x1="${pts[a].x}" y1="${pts[a].y}" x2="${pts[b].x}" y2="${pts[b].y}" stroke="rgba(148,163,184,0.45)" stroke-width="2.5" />`;
+        }
+        COCO_PARTS.forEach(part => {
+          const p = pts[part.idx], col = getRegionColor(part.idx);
+          svgHTML += `
+            <g class="svg-joint" data-idx="${part.idx}" style="cursor:pointer">
+              <circle cx="${p.x}" cy="${p.y}" r="9" fill="#060a14" stroke="${col}" stroke-width="2"></circle>
+              <text x="${p.x}" y="${p.y + 3.5}" text-anchor="middle" fill="#fff" font-size="8.5" font-family="monospace" font-weight="bold">${part.idx}</text>
+            </g>`;
+        });
+        svg.innerHTML = svgHTML;
+
+        tbody.innerHTML = COCO_PARTS.map(part => `
+          <tr class="topo-row" data-idx="${part.idx}" data-group="${part.group}">
+            <td class="mono" style="color:${getRegionColor(part.idx)};font-weight:800">${part.idx}</td>
+            <td class="mono" style="color:#fff;font-weight:700">${part.name}</td>
+            <td style="color:var(--text-muted)">${part.seg}</td>
+            <td style="color:var(--text-muted)">${part.role}</td>
+          </tr>
+        `).join('');
+
+        function highlight(idx) {
+          tbody.querySelectorAll('.topo-row').forEach(r => r.classList.toggle('active', Number(r.dataset.idx) === idx));
+          svg.querySelectorAll('.svg-joint circle').forEach((c, i) => {
+            c.setAttribute('r', i === idx ? '12' : '9');
+            c.setAttribute('fill', i === idx ? '#22d3ee' : '#060a14');
+          });
+        }
+
+        tbody.querySelectorAll('.topo-row').forEach(r => {
+          r.addEventListener('mouseenter', () => highlight(Number(r.dataset.idx)));
+          r.addEventListener('click', () => highlight(Number(r.dataset.idx)));
+        });
+        svg.querySelectorAll('.svg-joint').forEach(g => {
+          g.addEventListener('mouseenter', () => highlight(Number(g.dataset.idx)));
+          g.addEventListener('click', () => highlight(Number(g.dataset.idx)));
+        });
+      }
+
+      const CODE_SNIPPETS = {
+        html: `<!-- index.html: Standard ml5.js + p5.js PoseNet Bootstrap -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>PoseNet Demo with ml5.js</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.0/p5.min.js"><\/script>
+  <script src="https://unpkg.com/ml5@0.12.2/dist/ml5.min.js"><\/script>
+</head>
+<body>
+  <script src="sketch.js"><\/script>
+</body>
+</html>`,
+        sketch: `// sketch.js: Dual-Loop WebRTC Capture & Event-Driven PoseNet Rendering
+let capture, posenet, singlePose, skeleton;
+
+function setup() {
+  createCanvas(800, 500);
+  capture = createCapture(VIDEO);
+  capture.size(800, 500);
+  capture.hide(); // Prevents duplicate DOM video element below canvas
+
+  posenet = ml5.poseNet(capture, () => console.log('PoseNet Model Loaded'));
+  posenet.on('pose', (poses) => {
+    if (poses.length > 0) {
+      singlePose = poses[0].pose;
+      skeleton = poses[0].skeleton;
+    }
+  });
+}
+
+function draw() {
+  image(capture, 0, 0, 800, 500);
+  if (singlePose) {
+    fill(255, 0, 0);
+    noStroke();
+    for (let kp of singlePose.keypoints) {
+      if (kp.score > 0.2) ellipse(kp.position.x, kp.position.y, 14, 14);
+    }
+    stroke(255);
+    strokeWeight(4);
+    for (let [partA, partB] of skeleton) {
+      line(partA.position.x, partA.position.y, partB.position.x, partB.position.y);
+    }
+  }
+}`,
+        angle: `// Extension Helper: Compute Interior Joint Angle (Degrees) Across 3 Keypoints
+function calculateJointAngle(pointA, pointB, pointC) {
+  const radians =
+    Math.atan2(pointC.y - pointB.y, pointC.x - pointB.x) -
+    Math.atan2(pointA.y - pointB.y, pointA.x - pointB.x);
+
+  let angle = Math.abs((radians * 180.0) / Math.PI);
+  if (angle > 180.0) {
+    angle = 360.0 - angle;
+  }
+  return angle;
+}`
+      };
+
+      let activeCodeKey = 'html';
+      function renderCode(key) {
+        activeCodeKey = key;
+        document.getElementById('code-display').textContent = CODE_SNIPPETS[key];
+      }
+
+      /* -------------------------------------------------------------------
+         11. EVENT LISTENERS & BOOTSTRAP
+         ------------------------------------------------------------------- */
+      document.addEventListener('DOMContentLoaded', () => {
+        // Mode Switcher
+        document.getElementById('btn-mode-sim').addEventListener('click', () => {
+          state.mode = 'sim';
+          document.getElementById('btn-mode-sim').className = 'seg-btn active-cyan';
+          document.getElementById('btn-mode-cam').className = 'seg-btn';
+          document.getElementById('webcam-bar').classList.add('hidden');
+          updateGuide(state.preset === 'drag' ? state.dragRule : state.preset);
+        });
+        document.getElementById('btn-mode-cam').addEventListener('click', () => {
+          state.mode = 'cam';
+          document.getElementById('btn-mode-cam').className = 'seg-btn active-cyan';
+          document.getElementById('btn-mode-sim').className = 'seg-btn';
+          document.getElementById('webcam-bar').classList.remove('hidden');
+          document.getElementById('drag-banner').classList.add('hidden');
+          updateGuide(state.camRule);
+        });
+        document.getElementById('btn-enable-cam').addEventListener('click', enableWebcam);
+
+        // Form Simulation Switcher
+        function setMistake(val) {
+          state.formMistake = val;
+          document.getElementById('btn-form-proper').className = val ? 'seg-btn' : 'seg-btn active-emerald';
+          document.getElementById('btn-form-mistake').className = val ? 'seg-btn active-rose' : 'seg-btn';
+        }
+        document.getElementById('btn-form-proper').addEventListener('click', () => setMistake(false));
+        document.getElementById('btn-form-mistake').addEventListener('click', () => {
+          setMistake(true);
+          showToast('Simulating common workout mistake — watch the Ideal Ghost & AI Coach!');
+        });
+        document.getElementById('btn-guide-toggle-mistake').addEventListener('click', () => {
+          setMistake(!state.formMistake);
+          showToast(state.formMistake ? 'Common Mistake Activated on Canvas' : 'Proper Form Restored');
+        });
+
+        // Renderer Switch
+        document.getElementById('btn-style-cyber').addEventListener('click', () => {
+          state.renderStyle = 'cyber';
+          document.getElementById('btn-style-cyber').className = 'seg-btn active-indigo';
+          document.getElementById('btn-style-classic').className = 'seg-btn';
+        });
+        document.getElementById('btn-style-classic').addEventListener('click', () => {
+          state.renderStyle = 'classic';
+          document.getElementById('btn-style-classic').className = 'seg-btn active-indigo';
+          document.getElementById('btn-style-cyber').className = 'seg-btn';
+        });
+
+        // Play / Pause & Reset
+        document.getElementById('btn-play-pause').addEventListener('click', e => {
+          state.playing = !state.playing;
+          e.target.textContent = state.playing ? '⏸ Pause' : '▶ Play';
+        });
+        document.getElementById('btn-reset-reps').addEventListener('click', () => {
+          state.repCount = 0; state.cleanReps = 0; state.holdSec = 0;
+          document.getElementById('rep-count').textContent = '0';
+        });
+
+        // Category Filters
+        document.querySelectorAll('#cat-row .cat-pill').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const cat = btn.dataset.cat;
+            document.querySelectorAll('#cat-row .cat-pill').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.querySelectorAll('#preset-grid .preset-btn').forEach(p => {
+              p.classList.toggle('hidden', cat !== 'all' && p.dataset.cat !== cat);
+            });
+          });
+        });
+
+        // 17 Workout Presets
+        document.querySelectorAll('#preset-grid .preset-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const key = btn.dataset.preset;
+            state.preset = key;
+            state.repCount = 0; state.cleanReps = 0; state.holdSec = 0;
+            [9, 10, 15, 16].forEach(i => { state.trails[i] = []; });
+            document.getElementById('rep-count').textContent = '0';
+            document.querySelectorAll('#preset-grid .preset-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById('drag-banner').classList.toggle('hidden', key !== 'drag');
+            if (key === 'drag') state.dragKP = getBasePose().map(p => ({ x: p.x * W, y: p.y * H, score: p.score }));
+            updateGuide(key === 'drag' ? state.dragRule : key);
+          });
+        });
+
+        document.getElementById('drag-rule-select').addEventListener('change', e => {
+          state.dragRule = e.target.value; updateGuide(state.dragRule);
+        });
+        document.getElementById('cam-rule-select').addEventListener('change', e => {
+          state.camRule = e.target.value; updateGuide(state.camRule);
+        });
+
+        // Bottom Controls
+        document.getElementById('slider-conf').addEventListener('input', e => {
+          state.confThreshold = parseFloat(e.target.value);
+          document.getElementById('conf-val').textContent = state.confThreshold.toFixed(2);
+        });
+        document.getElementById('tog-ghost').addEventListener('change', e => state.showGhost = e.target.checked);
+        document.getElementById('tog-mirror').addEventListener('change', e => state.mirror = e.target.checked);
+        document.getElementById('tog-ar').addEventListener('change', e => state.arGlasses = e.target.checked);
+        document.getElementById('tog-jitter').addEventListener('change', e => state.jitter = e.target.checked);
+        document.getElementById('tog-ema').addEventListener('change', e => state.ema = e.target.checked);
+        document.getElementById('tog-voice').addEventListener('change', e => state.voice = e.target.checked);
+
+        // Right 3-Tab Panel
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const t = btn.dataset.tab;
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            ['coach', 'monitor', 'guide'].forEach(k => {
+              document.getElementById('tab-' + k).classList.toggle('hidden', k !== t);
+            });
+          });
+        });
+
+        // Monitor Region Filters
+        document.querySelectorAll('#mon-filter-row .cat-pill').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const f = btn.dataset.mfilter;
+            document.querySelectorAll('#mon-filter-row .cat-pill').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            monRows.forEach(r => r.el.classList.toggle('hidden', f !== 'all' && r.el.dataset.group !== f));
+          });
+        });
+
+        // Architecture Pipeline Inspector
+        document.querySelectorAll('.pipe-node').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.stage);
+            document.querySelectorAll('.pipe-node').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            const d = PIPE_DATA[idx];
+            document.getElementById('pipe-ins-tag').textContent = d.tag;
+            document.getElementById('pipe-ins-title').textContent = d.title;
+            document.getElementById('pipe-ins-desc').textContent = d.desc;
+          });
+        });
+
+        // Stride Visualizer Buttons
+        document.querySelectorAll('.stride-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('.stride-btn').forEach(b => b.className = 'seg-btn stride-btn');
+            btn.className = 'seg-btn stride-btn active-cyan';
+            drawStride(Number(btn.dataset.stride));
+          });
+        });
+
+        // COCO Topology Filter
+        document.querySelectorAll('#topo-filter-row .cat-pill').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const f = btn.dataset.tfilter;
+            document.querySelectorAll('#topo-filter-row .cat-pill').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.querySelectorAll('#coco-table-body .topo-row').forEach(r => {
+              r.classList.toggle('hidden', f !== 'all' && r.dataset.group !== f);
+            });
+          });
+        });
+
+        // Code Tabs & Copy
+        document.querySelectorAll('.code-tab').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('.code-tab').forEach(b => b.className = 'seg-btn code-tab');
+            btn.className = 'seg-btn code-tab active-cyan';
+            renderCode(btn.dataset.code);
+          });
+        });
+        document.getElementById('btn-copy-code').addEventListener('click', () => {
+          const ta = document.createElement('textarea');
+          ta.value = CODE_SNIPPETS[activeCodeKey];
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          showToast('Code copied to clipboard!');
+        });
+
+        // Initialize All Modules & Start 60 FPS Loop
+        initMonitor();
+        updateGuide('bicep');
+        drawStride(16);
+        initCocoExplorer();
+        renderCode('html');
+        requestAnimationFrame(loop);
+      });
+    })();
+  </script>
+</body>
+</html>
